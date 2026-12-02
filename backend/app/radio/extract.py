@@ -24,7 +24,7 @@ import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from .locate import Gazetteer, Place, parse_relative, resolve_from_place, resolve_relative
 from .schema import Confidence, EventType, FieldEvent, Location, RadioReport, Status
@@ -40,7 +40,8 @@ _LOC_ZONE = re.compile(rf"{_B}(?:제\s*)?\d+\s*(?:구역|구간|지구)")  # "3�
 _LOC_RELATIVE = re.compile(r"여기|현재\s*위치|제\s*위치|우리\s*위치")
 
 # ---- 유형 규칙 (위에서부터 먼저 맞는 것) ----------------------------------
-_INCOMPLETE = re.compile(r"못\s*갔.*(봤|수색)|미완료|완료\s*아님|안\s*끝|끝나지\s*(?:않|못)|완료되지\s*않|마치지\s*(?:못|않)")
+_INCOMPLETE = re.compile(r"못\s*갔.*(봤|수색)|미완료|완료\s*아님|안\s*끝|끝(?:나|내)지\s*(?:않|못)|완료되지\s*않|마치지\s*(?:못|않)"
+                         r"|못\s*(?:끝|마쳤|마쳐|마치|마무리|완료|종료)|(?:완료|종료|마무리)\S{0,4}\s*못")
 # 이미 해소된 위험·통제는 새 이벤트가 아니다 (기록만)
 _RESOLVED = re.compile(r"(?:위험|낙석|붕괴|통제|통행|진입)\S{0,4}\s*(?:해제|해소|사라|없어졌|풀렸|치웠|복구)")
 # "위험은 없다", "위험한 곳은 없었고"처럼 위험 바로 뒤에서 부정하는 표현 (곳·지역 같은 말 한 마디만 사이에 허용:
@@ -100,6 +101,14 @@ def classify(sentence: str) -> Optional[tuple[EventType, str]]:
     if _SEARCHED.search(rest):
         return EventType.SEARCHED, "searched"
     return None
+
+
+def is_deliberate_skip(sentence: str) -> bool:
+    """규칙이 '이벤트가 아니다'라고 일부러 건너뛰는 문장인가 (수색 미완료, 이미 해소된 위험, 위험 부정).
+
+    이런 문장은 규칙이 못 읽은 것이 아니라 읽고 버린 것이라, 보조 해석(fallback)에도 넘기지 않는다.
+    """
+    return bool(_INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _HAZARD_NEGATED.search(sentence))
 
 
 def find_location(sentence: str) -> Location:
@@ -179,10 +188,13 @@ def find_confidence(sentence: str) -> Confidence:
 def extract_report(text: str, report_id: str, reporter: str = "",
                    time: Optional[str] = None, *, gazetteer: Optional[Gazetteer] = None,
                    reference_xy: Optional[tuple[float, float]] = None,
-                   grid: Optional[GridSpec] = None) -> Extraction:
+                   grid: Optional[GridSpec] = None,
+                   fallback: Optional[Callable[[str], Optional[EventType]]] = None) -> Extraction:
     """무전 텍스트를 RadioReport(이벤트 후보)로 구조화한다.
 
     gazetteer, reference_xy(보고 대원의 투영좌표), grid를 주면 위치 좌표도 가능한 만큼 채운다(locate_sentence).
+    fallback을 주면 규칙이 유형을 판단하지 못한 문장(일부러 건너뛴 문장 제외)에 대해 유형만 추천받는다(llm_assist).
+    추천은 유형 하나일 뿐이다. 위치는 항상 규칙(locate_sentence)이 문장에서 찾고, 이벤트는 '승인 대기'로만 만든다.
     """
     raw = (text or "").strip()
     if not raw:
@@ -194,6 +206,11 @@ def extract_report(text: str, report_id: str, reporter: str = "",
         if not sentence:
             continue
         result = classify(sentence)
+        if result is None and fallback is not None and not is_deliberate_skip(sentence):
+            guess = fallback(sentence)
+            if isinstance(guess, EventType):
+                result = (guess, "llm")
+                warnings.append(f"규칙으로 읽지 못해 AI가 '{guess.value}'로 해석한 문장: '{sentence}' (승인 전에 꼭 확인해 주세요)")
         if result is None:
             warnings.append(f"유형을 판단하지 못한 문장: '{sentence}'")
             continue
@@ -205,7 +222,9 @@ def extract_report(text: str, report_id: str, reporter: str = "",
                 and events[-1].type == EventType.SEARCHED):
             events[-1].note = events[-1].note or "흔적 없음"
             continue
-        if kind == EventType.SEARCHED:
+        if rule == "llm":
+            note = f"[AI 해석] {sentence}"
+        elif kind == EventType.SEARCHED:
             note = "흔적 없음" if rule == "not_found" else ""  # 뒤 문장의 '아무것도 없다'가 붙을 수 있게 비워 둔다
         else:
             note = sentence

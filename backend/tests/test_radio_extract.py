@@ -359,5 +359,19 @@ class PlaceAnchoredRelativeTest(unittest.TestCase):
         self.assertEqual((location.x, location.y), (271000.0, 4181200.0))
 
 
+class IncompleteSearchTest(unittest.TestCase):
+    """'못 끝냈다'는 수색 완료가 아니다 (수색 완료로 읽으면 그 구역의 확률이 잘못 내려간다)."""
+
+    def test_could_not_finish_is_not_searched(self):
+        for text in ("북쪽 능선은 수색을 못 끝냈습니다", "수색을 아직 못 마쳤습니다", "수색 못 끝냈어요",
+                     "수색 완료하지 못했습니다", "수색 마무리를 못 했습니다", "수색을 끝내지 못했습니다"):
+            self.assertIsNone(classify(text), text)
+
+    def test_finished_and_not_found_are_still_searched(self):
+        self.assertEqual(classify("남쪽 등산로 수색 끝났습니다")[0], EventType.SEARCHED)
+        self.assertEqual(classify("수색 완료했는데 아무것도 못 찾았습니다"), (EventType.SEARCHED, "not_found"))
+        self.assertEqual(classify("서쪽 등산로에서 아무 흔적도 발견하지 못했습니다")[0], EventType.SEARCHED)
+
+
 if __name__ == "__main__":
     unittest.main()
