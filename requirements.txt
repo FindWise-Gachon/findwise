@@ -1,5 +1,2 @@
-numpy
-rasterio
-pyproj
-shapely
-Pillow
+
+-r backend/requirements.txt

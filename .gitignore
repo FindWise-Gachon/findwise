@@ -157,6 +157,7 @@ activemq-data/
 .envrc
 .envrc.*
 .venv
+.venv-py310/
 env/
 venv/
 ENV/

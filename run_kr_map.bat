@@ -9,22 +9,32 @@ echo ========================================
 echo.
 
 REM Check Python installation
-py -3.10 --version >nul 2>&1
+py -3.13 --version >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Python 3.10 is required.
+    echo [ERROR] Python 3.13 is required.
     goto :end
 )
+
 
 REM Create virtual environment if necessary
 if not exist ".venv\Scripts\python.exe" (
     echo [INFO] Creating Python virtual environment...
-    py -3.10 -m venv .venv
-    if errorlevel 1 goto :failed
-
-    echo [INFO] Installing Python packages...
-    .venv\Scripts\python.exe -m pip install -r requirements.txt
+    py -3.13 -m venv .venv
     if errorlevel 1 goto :failed
 )
+
+REM Check virtual environment Python version
+.venv\Scripts\python.exe -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)"
+if errorlevel 1 (
+    echo [ERROR] The virtual environment must use Python 3.13.
+    goto :end
+)
+
+REM Install or synchronize Python packages
+echo [INFO] Checking Python packages...
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+if errorlevel 1 goto :failed
+
 
 REM Add Osmium to PATH
 set "PATH=%CD%\tools\osmium;%PATH%"
