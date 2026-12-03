@@ -1,6 +1,6 @@
 # Backend
 
-지형 전처리 CLI, 거리 기반 모델(Ring Model) CLI, 승인된 현장 보고를 확률 지도에 반영하는 모듈을 제공합니다. 로컬 Vite 개발 서버에서 Ring·ABM·승인 보고 미리보기 API를 제공합니다. 보고 텍스트의 규칙 기반 추출과 위치 표현의 좌표 변환 모듈을 제공하며, 둘은 연결되어 있습니다. 지휘관 승인 처리와 해시 체인 이력 저장, 반영 전후 비교 실험 모듈도 있습니다. 화면 연결과 운영용 백엔드 API는 후속 구현 범위입니다.
+지형 전처리 CLI, 거리 기반 모델(Ring Model) CLI, 승인된 현장 보고를 확률 지도에 반영하는 모듈을 제공합니다. 로컬 Vite 개발 서버에서 Ring·ABM·승인 보고 미리보기 API를 제공합니다. 보고 텍스트의 규칙 기반 추출과 위치 표현의 좌표 변환 모듈을 제공하며, 둘은 연결되어 있습니다. 지휘관 승인 처리와 해시 체인 이력 저장, 반영 전후 비교 실험 모듈도 있습니다. Vercel 서버 함수(`/api/radio`, `/api/transcribe`)로 무전 텍스트 추출·승인 처리와 음성 변환을 제공합니다.
 
 
 ## 실종자 행동 ABM(논문 재현)
@@ -114,6 +114,9 @@ allowed = can_move(access, (row, column), (next_row, next_column), allow_unknown
 | `app/radio/history.py` | 추가 전용 이력(해시 체인)과 이력으로 지도 상태 복원 |
 | `app/radio/workflow.py` | 접수 → 승인 처리 → 지도 반영 → 이력 기록을 묶는 함수 |
 | `app/radio/soniox_probe.py` | 녹음 → Soniox 변환 → 추출까지 출력 형식을 점검하는 개발 도구 (운영 연동 아님) |
+| `app/radio_preview.py` | /api/radio 계산 함수. 추출·승인 결과와 지도 반영 결과를 돌려줌(상태 저장 없음) |
+| `app/radio_transcribe.py` | 녹음(바이트) → Soniox 변환 → 임시 파일 삭제. 오디오 SHA-256 반환 |
+| `app/radio/llm_assist.py` | 규칙으로 못 읽은 문장의 유형만 AI가 제안(선택 기능, 위치는 규칙으로만 계산) |
 
 ### 반영 규칙
 
@@ -150,7 +153,7 @@ zones = top_zones(state.prob, grid, n=3)  # 우선 수색 구역 Top-3
 
 ### 승인과 이력 저장
 
-화면과 API는 아직 연결하지 않았고, 백엔드 로직만 있습니다.
+서버 함수는 `/api/radio`로 제공합니다. 아래 예시는 Python에서 직접 호출하는 방법입니다.
 
 - 승인(`review.py`): 승인 / 수정 후 승인 / 거절. 이미 처리된 이벤트는 다시 처리할 수 없고, 처리자가 필수입니다.
   수정할 수 있는 항목은 유형, 확인 강도, 메모, 위치뿐입니다.
@@ -206,7 +209,7 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 
 ### 평가
 
-`PYTHONPATH=backend python -m app.radio.evaluate data/samples/radio-test-set.json`로 추출 정확도를 계산합니다. 시험지는 합성 문장 초안이며 팀 검토 전입니다.
+`PYTHONPATH=backend python -m app.radio.evaluate data/samples/radio-test-set.json`로 추출 정확도를 계산합니다. 시험지는 합성 문장 초안이며 팀 검토 전입니다. 녹음 20문장 기준 글자 오류율 1.2%는 조용한 환경의 한 사람 녹음이며, 현장 성능의 증거가 아닙니다.
 
 시험지의 고유 지명 문항은 `--gazetteer`로 구역명 사전을 주면 위치 확정까지 포함해 잽니다(`--grid`, `--reference`도 받습니다). 사전 없이는 틀립니다. 예시 사전에는 시험지의 지명이 들어 있어 메커니즘 확인용이며, 정확도 평가에는 쓰지 마세요.
 
@@ -224,9 +227,23 @@ PYTHONPATH=backend python -m app.radio.simulate --grid data/processed/grid.json 
 지도가 정확하고 실종자가 지도 분포에서 나온다고 가정한 합성 시나리오이므로 현장 성능의 증거가 아닙니다.
 `--grid`와 `--prior-npz`로 실제 확률 격자(예: Ring 모델 결과)를 지정할 수 있고, 큰 격자는 `--coarsen 5`처럼 셀을 합쳐 계산량을 줄입니다(확률 합 보존). 격자·확률 파일의 SHA-256이 출력에 기록됩니다. Ring 결과는 위의 `ring_model.py` 명령으로 먼저 만듭니다.
 
+### Vercel 함수 (`frontend/api/`)
+
+| 경로 | 입력 | 설명 |
+| --- | --- | --- |
+| `/api/radio` | JSON | 보고 텍스트 추출, 승인·수정 후 승인·거절 처리와 지도 반영 계산 |
+| `/api/transcribe` | 녹음 원본(오디오 본문) | Soniox 변환. 본문 4MB 이하 |
+
+- 서버는 상태를 저장하지 않습니다. 승인 기록과 이력은 화면이 보관합니다.
+- 같은 출처의 요청만 받습니다. 다른 Origin은 403입니다.
+- `SONIOX_API_KEY`는 Vercel 환경 변수로만 설정합니다. 없으면 `/api/transcribe`는 503입니다.
+- 변환 응답에 오디오 SHA-256이 들어 있어 어떤 녹음에서 나온 글인지 대조할 수 있습니다.
+- AI 보조 해석은 규칙으로 읽지 못한 문장에만 쓰고, 결과는 항상 승인 대기입니다. 호출 클라이언트를 연결하기 전에는 꺼져 있습니다.
+- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`
+
 ### 음성 변환 확인 (`soniox_probe.py`)
 
-녹음한 무전 문장을 Soniox 비동기 API로 변환해 출력 형식과 추출 결과를 점검하는 개발 도구입니다. 운영 코드가 아니며 화면·서버 연동은 후속 범위입니다.
+녹음한 무전 문장을 Soniox 비동기 API로 변환해 출력 형식과 추출 결과를 점검하는 개발 도구이며, 운영 변환은 `/api/transcribe`(`app/radio_transcribe.py`)를 사용합니다.
 
 ```bash
 export SONIOX_API_KEY="발급받은 키"
