@@ -247,3 +247,21 @@ PYTHONPATH=backend python -m app.radio.soniox_probe data/raw/radio-record \
 ```bash
 PYTHONPATH=backend python -m unittest discover -s backend/tests
 ```
+
+### OSM Data Acquisition Policy
+
+The PBF-based extraction pipeline (`app/map_module/osm_extract.py`) is the primary OSM data acquisition method for FindWise.
+
+Local OSM PBF snapshots are used to ensure reproducibility, consistent terrain inputs, and independence from external API availability during model development and evaluation.
+
+The Overpass-based pipeline (`app/fetch_terrain.py`) is retained as an optional alternative for collecting regional OSM data.
+
+Both pipelines are designed to produce features following the same common OSM schema.
+
+**Validation status**
+
+- PBF extraction: validated using real OSM data from Bukhansan and Yosemite test regions.
+- Overpass extraction: implemented and validated using mock-based tests.
+- Live Overpass integration: deferred due to non-JSON API responses.
+
+The main terrain preprocessing and ABM evaluation pipelines do not require access to the Overpass API.
