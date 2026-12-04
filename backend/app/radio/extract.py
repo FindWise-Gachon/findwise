@@ -47,6 +47,10 @@ _RESOLVED = re.compile(r"(?:위험|낙석|붕괴|통제|통행|진입)\S{0,4}\s*
 # "위험은 없다", "위험한 곳은 없었고"처럼 위험 바로 뒤에서 부정하는 표현 (곳·지역 같은 말 한 마디만 사이에 허용:
 # 아무 말이나 허용하면 "낙석 위험, 길도 없습니다"의 위험을 놓친다)
 _HAZARD_NEGATED = re.compile(r"(위험|낙석|붕괴)\S{0,3}\s*(?:(?:곳|지역|구간|부분|데|것)\S{0,2}\s*)?(없|아니)")
+# 앞선 보고를 취소·정정하는 말은 새 이벤트가 아니다. 어느 이벤트를 어떻게 고치는지 규칙이 알 수 없으므로
+# 이벤트를 만들지 않고, 지휘관이 이전 이벤트를 거절한 뒤 올바른 내용으로 다시 보고하게 한다
+_RETRACTION = re.compile(r"취소|철회|정정|번복|착오|잘못\s*(?:말씀|보고|전달|알려|들었|봤|확인)|없던\s*(?:일|걸로)"
+                         r"|무시\s*(?:하세요|해\s*주|바랍|하십시오)")
 _HAZARD = re.compile(r"낙석|위험|붕괴")
 _BLOCKED = re.compile(
     r"진입\s*불가|접근\s*불가|통행\s*불가|못\s*내려|못\s*갔"
@@ -86,7 +90,7 @@ def classify(sentence: str) -> Optional[tuple[EventType, str]]:
     '위험은 없다'처럼 위험을 부정하는 표현은 위험 요소가 아니며, 같은 표현을 '아무것도 없다(미발견)'로도
     읽지 않도록 그 부분을 뺀 나머지 문장으로 다른 규칙을 판단한다.
     """
-    if _INCOMPLETE.search(sentence) or _RESOLVED.search(sentence):
+    if _INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _RETRACTION.search(sentence):
         return None
     negated = _HAZARD_NEGATED.search(sentence)
     if _HAZARD.search(sentence) and not negated:
@@ -108,7 +112,8 @@ def is_deliberate_skip(sentence: str) -> bool:
 
     이런 문장은 규칙이 못 읽은 것이 아니라 읽고 버린 것이라, 보조 해석(fallback)에도 넘기지 않는다.
     """
-    return bool(_INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _HAZARD_NEGATED.search(sentence))
+    return bool(_INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _HAZARD_NEGATED.search(sentence)
+                or _RETRACTION.search(sentence))
 
 
 def find_location(sentence: str) -> Location:
@@ -154,7 +159,8 @@ def locate_sentence(sentence: str, gazetteer: Optional[Gazetteer] = None,
             return location, warnings
         return Location(kind="상대위치", value=f"{anchor.name}에서 {relative.text}"), warnings
     warnings.append(f"'{relative.text}'는 기준 지점이 불분명해 계산하지 않았습니다. 지도에서 위치를 지정해 주세요")
-    return landmark, warnings
+    # 지명 중심 좌표를 그대로 돌려주면 '근처 북쪽 200m'가 지명 중심의 확정 위치로 지도에 반영된다. 표현만 남기고 좌표는 비운다
+    return Location(kind=landmark.kind, value=landmark.value), warnings
 
 
 _ANCHOR_SUFFIXES = ("에서부터", "으로부터", "에서", "서부터", "부터", "기준으로", "기준에서", "기준")
@@ -212,7 +218,11 @@ def extract_report(text: str, report_id: str, reporter: str = "",
                 result = (guess, "llm")
                 warnings.append(f"규칙으로 읽지 못해 AI가 '{guess.value}'로 해석한 문장: '{sentence}' (승인 전에 꼭 확인해 주세요)")
         if result is None:
-            warnings.append(f"유형을 판단하지 못한 문장: '{sentence}'")
+            if _RETRACTION.search(sentence):
+                warnings.append(f"앞선 보고를 취소·정정하는 문장이라 이벤트를 만들지 않았습니다: '{sentence}' "
+                                "(이전 이벤트를 거절하고 올바른 내용으로 다시 보고해 주세요)")
+            else:
+                warnings.append(f"유형을 판단하지 못한 문장: '{sentence}'")
             continue
         kind, rule = result
         location, location_warnings = locate_sentence(sentence, gazetteer, reference_xy, grid)

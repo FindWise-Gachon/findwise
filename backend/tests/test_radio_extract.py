@@ -325,9 +325,11 @@ class PlaceAnchoredRelativeTest(unittest.TestCase):
                 self.assertAlmostEqual(location.y, 4182000.0)
 
     def test_without_connective_it_is_not_computed(self):
+        # 지명 중심을 확정 위치로 돌려주면 '근처 북쪽 200m'가 지명 중심으로 지도에 반영된다 → 표현만 남기고 좌표는 비운다
         location, warnings = self.loc("두 번째 갈림길 근처 북쪽 200m 수색 완료")
         self.assertEqual((location.kind, location.value), ("지명", "두 번째 갈림길"))
-        self.assertEqual((location.x, location.y), (270000.0, 4182000.0))  # 지명 자체의 위치만 쓴다
+        self.assertFalse(location.resolved)
+        self.assertIsNone(location.radius_m)
         self.assertTrue(any("기준 지점이 불분명" in w for w in warnings))
 
     def test_two_places_means_no_guess(self):
