@@ -26,6 +26,8 @@ import numpy as np
 
 from .radio.extract import extract_report
 from .radio.history import event_from_dict, event_to_dict
+from .radio.llm_assist import make_fallback
+from .radio.llm_client import from_env as llm_from_env
 from .radio.locate import Gazetteer
 from .radio.review import review_event
 from .radio.schema import APPLICABLE_STATUS, EventType, Status
@@ -65,12 +67,13 @@ def _gazetteer(data, grid):
     return Gazetteer.from_dict(raw, grid)
 
 
-def _extract(grid, data):
+def _extract(grid, data, llm_client=None):
     text = _text(data, "text", required=True, limit=MAX_TEXT)
     report_id = _text(data, "report_id", required=True, limit=64)
     reference = _point(data["reference_point"], "reference_point") if data.get("reference_point") is not None else None
     result = extract_report(text, report_id, _text(data, "reporter"), _text(data, "time", limit=40) or None,
-                            gazetteer=_gazetteer(data, grid), reference_xy=reference, grid=grid)
+                            gazetteer=_gazetteer(data, grid), reference_xy=reference, grid=grid,
+                            fallback=make_fallback(llm_client) if llm_client is not None else None)
     report = result.report
     return {"report": report.to_dict(), "warnings": list(result.warnings),
             "pending": [e.event_id for e in report.events if e.status == Status.PENDING]}
@@ -142,22 +145,23 @@ def _review(grid, data):
     }
 
 
-def radio_preview(grid_manifest, data):
+def radio_preview(grid_manifest, data, *, llm_client=None):
     if not isinstance(data, dict):
         raise ValueError("요청 형식을 확인해 주세요.")
     grid = GridSpec.from_dict(grid_manifest)
     action = data.get("action")
     if action == "extract":
-        return _extract(grid, data)
+        return _extract(grid, data, llm_client)
     if action == "review":
         return _review(grid, data)
     raise ValueError("action은 'extract' 또는 'review'여야 합니다.")
 
 
-def run(grid_text, body_text):
+def run(grid_text, body_text, llm_client=None):
     """표준입력·인자 문자열을 받아 결과 dict를 돌려준다. 오류는 {"error": ...}로 바꾼다."""
     try:
-        return radio_preview(json.loads(grid_text), json.loads(body_text))
+        client = llm_client if llm_client is not None else llm_from_env()  # 키가 없으면 None (AI 보조 꺼짐)
+        return radio_preview(json.loads(grid_text), json.loads(body_text), llm_client=client)
     except ValueError as error:  # ReviewError, JSON 오류, 검증 오류를 포함한다
         return {"error": str(error)}
     except (KeyError, TypeError):
