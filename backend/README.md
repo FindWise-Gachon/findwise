@@ -125,6 +125,7 @@ allowed = can_move(access, (row, column), (next_row, next_column), allow_unknown
 | `app/radio_preview.py` | /api/radio 계산 함수. 추출·승인 결과와 지도 반영 결과를 돌려줌(상태 저장 없음) |
 | `app/radio_transcribe.py` | 녹음(바이트) → Soniox 변환 → 임시 파일 삭제. 오디오 SHA-256 반환 |
 | `app/radio/llm_assist.py` | 규칙으로 못 읽은 문장의 유형만 AI가 제안(선택 기능, 위치는 규칙으로만 계산) |
+| `app/radio/llm_client.py` | `llm_assist`용 OpenAI 호출 어댑터. `OPENAI_API_KEY`가 있을 때만 생성되며 없으면 AI 보조는 꺼짐 |
 
 ### 반영 규칙
 
@@ -249,8 +250,9 @@ PYTHONPATH=backend python -m app.radio.simulate --grid data/processed/grid.json 
 - 같은 출처의 요청만 받습니다. 다른 Origin은 403입니다.
 - `SONIOX_API_KEY`는 Vercel 환경 변수로만 설정합니다. 없으면 `/api/transcribe`는 503입니다.
 - 변환 응답에 오디오 SHA-256이 들어 있어 어떤 녹음에서 나온 글인지 대조할 수 있습니다.
-- AI 보조 해석은 규칙으로 읽지 못한 문장에만 쓰고, 결과는 항상 승인 대기입니다. 호출 클라이언트를 연결하기 전에는 꺼져 있습니다.
-- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`
+- AI 보조 해석은 규칙으로 읽지 못한 문장에만 쓰고, 결과는 항상 승인 대기입니다. `OPENAI_API_KEY`가 있으면 켜지고 없으면 꺼집니다. `FINDWISE_LLM_MODEL`로 모델을 바꾸고(기본 `gpt-4o-mini`) `FINDWISE_LLM=off`로 키가 있어도 끌 수 있습니다. 켜면 규칙이 못 읽은 문장이 OpenAI로 전송됩니다.
+- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
+- 배포 설정: 함수가 `backend/`를 함께 쓰므로 Vercel 프로젝트의 Root Directory는 저장소 루트(비움), Framework Preset은 Other로 둡니다. 루트 `vercel.json`이 빌드 명령(`frontend/`), 출력 폴더, `backend/` 포함, 최대 실행 시간을 지정합니다. 함수 의존성은 루트 `requirements.txt`가 따릅니다.
 
 ### 음성 변환 확인 (`soniox_probe.py`)
 
