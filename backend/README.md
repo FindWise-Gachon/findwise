@@ -98,6 +98,90 @@ allowed = can_move(access, (row, column), (next_row, next_column), allow_unknown
 
 모델 결과의 `terrain_revision`은 내보낸 지형 패키지의 `revision`과 같아야 합니다. 프론트는 정보가 없거나 버전이 다를 때 경고를 표시합니다. 클라이언트의 표시 토글을 모델의 통행 조건으로 해석하지 않습니다.
 
+### OSM 데이터 수집 정책
+
+PBF 기반 추출 파이프라인(`app/map_module/osm_extract.py`)을 FindWise의 기본 OSM 데이터 수집 방식으로 사용한다.
+
+모델 개발 및 평가 과정에서 재현성과 지형 입력 데이터의 일관성을 확보하고, 외부 API의 가용성에 의존하지 않도록 로컬 OSM PBF 스냅샷을 사용한다.
+
+Overpass 기반 파이프라인(`app/fetch_terrain.py`)은 특정 지역의 OSM 데이터를 수집하기 위한 선택적 대안으로 유지한다.
+
+두 파이프라인은 동일한 공통 OSM 스키마를 따르는 지형 객체(Feature)를 생성하도록 설계되었다.
+
+**검증 현황**
+
+- PBF 추출: 북한산 및 요세미티 테스트 영역의 실제 OSM 데이터를 활용하여 검증 완료.
+- Overpass 추출: 구현 및 Mock 기반 테스트를 통한 검증 완료.
+- 실제 Overpass API 연동: JSON 형식이 아닌 API 응답으로 인해 검증 보류.
+
+주요 지형 전처리 및 ABM 평가 파이프라인은 Overpass API에 대한 접근 없이 실행할 수 있다.
+
+## 공통 OSM 격자화 (Common OSM Rasterization)
+
+`app/map_module/osm_grid.py`는 공통 OSM 벡터 지형 데이터를 공통 격자 규격(`GridSpec`)에 정렬된 Boolean 래스터 마스크로 변환한다.
+
+### 주요 기능
+
+- OSM 스키마 버전, 지형 객체의 분류, 기하 정보(Geometry) 및 공간 격자의 일관성을 검증한다.
+- WGS84 좌표를 대상 투영 좌표계(CRS)로 변환한다.
+- 주요 지형 유형과 세부 유형을 나타내는 19개의 Boolean 마스크를 생성한다.
+- 서로 다른 지형 유형 간의 중첩을 보존한다.
+- PBF 및 Overpass 기반으로 생성된 공통 GeoJSON 입력을 모두 지원한다.
+- 래스터 마스크와 메타데이터를 압축된 NPZ 파일로 저장한다.
+- 데이터 출처 정보, 벡터 입력 파일의 SHA256 해시값, 격자화 정책, 소프트웨어 버전 및 마스크 통계를 기록한다.
+- NPZ 파일을 불러올 때 저장된 마스크와 메타데이터를 검증한다.
+- 기존 출력 파일의 덮어쓰기를 방지한다.
+
+### 격자화 정책 (Rasterization Policies)
+
+- 선형 지형(Linear Features): `all_touched=True`
+- 면형 지형(Polygon Features): `all_touched=False`
+- 배열 인덱스 순서: `(row, column)`
+- 마스크 자료형: `bool`
+- 도로, 수역 및 수역 경계의 상위 유형 마스크는 각각의 세부 유형 마스크에 대한 합집합(OR 연산)으로 생성한다.
+
+OSM 마스크는 접근 가능 여부나 이동 제약 조건이 아닌, 격자 내에서 검출된 공간적 지형 특성을 나타낸다. 지형 데이터의 유효성 및 접근 가능 여부에 관한 정책은 후속 모듈에서 별도로 적용한다.
+
+### 공통 CLI 실행 방법
+
+프로젝트 최상위 디렉터리에서 PowerShell을 사용하여 다음 명령어를 실행한다.
+
+```powershell
+$env:PYTHONPATH = "backend"
+
+python -m app.map_module.osm_grid `
+    --common `
+    --grid path/to/grid.json `
+    --features path/to/features.geojson `
+    --output path/to/osm-grid.npz
+```
+
+생성된 NPZ 파일에는 19개의 Boolean 마스크와 JSON 문자열 형태의 메타데이터가 포함된다.
+
+### 하위 호환성 (Backward Compatibility)
+
+기존 등산로 및 수계(Waterway) 격자화 CLI도 계속 지원한다.
+
+```powershell
+python backend/app/map_module/osm_grid.py `
+    --grid path/to/grid.json `
+    --trails path/to/trails.geojson `
+    --waterways path/to/waterways.geojson `
+    --output path/to/legacy-osm-grid.npz
+```
+
+### 테스트 및 검증
+
+```powershell
+$env:PYTHONPATH = "backend"
+
+python -m unittest discover -s backend/tests -p "test_osm_grid.py" -v
+```
+
+본 모듈에는 메타데이터 검증, 지형 객체 검증, 좌표계 변환, 격자화, 마스크 일관성, NPZ 저장 및 로딩, 오류 처리, CLI 호환성을 검증하는 37개의 자동화 테스트가 포함되어 있다.
+
+또한 북한산 및 요세미티의 실제 OSM 데이터를 활용하여 셀 크기 10m, 400 × 400 크기의 격자에서 공통 OSM 격자화 파이프라인의 동작을 검증하였다.
+
 ## 현장 보고 반영 (`app/radio`)
 
 승인된 현장 이벤트를 확률 격자에 반영하는 모듈입니다. 로컬 웹에서는 `app.report_preview`로 사람이 승인한 수색 완료 보고를 현재 ABM 시점에만 반영합니다. 계산 함수는 상태를 저장하지 않으며, 웹이 승인 기록과 계산 결과를 브라우저에 함께 저장한 뒤 표시합니다. 진입 불가 보고와 구역 겹침 검토는 웹에서 기록으로 관리합니다. 보고 텍스트는 규칙 기반 추출(`app/radio/extract.py`)로 이벤트 초안을 만들 수 있으며, 결과는 항상 승인 대기 상태이고 화면 연결은 후속 범위입니다. 위치 표현은 `app/radio/locate.py`가 구역명 사전이나 "여기서 북쪽 200m" 같은 상대 위치에서 좌표 후보로 바꿉니다. `extract_report`에 사전과 기준 좌표를 넘기면 추출 결과의 위치에도 좌표를 채웁니다.
@@ -248,20 +332,3 @@ PYTHONPATH=backend python -m app.radio.soniox_probe data/raw/radio-record \
 PYTHONPATH=backend python -m unittest discover -s backend/tests
 ```
 
-### OSM Data Acquisition Policy
-
-The PBF-based extraction pipeline (`app/map_module/osm_extract.py`) is the primary OSM data acquisition method for FindWise.
-
-Local OSM PBF snapshots are used to ensure reproducibility, consistent terrain inputs, and independence from external API availability during model development and evaluation.
-
-The Overpass-based pipeline (`app/fetch_terrain.py`) is retained as an optional alternative for collecting regional OSM data.
-
-Both pipelines are designed to produce features following the same common OSM schema.
-
-**Validation status**
-
-- PBF extraction: validated using real OSM data from Bukhansan and Yosemite test regions.
-- Overpass extraction: implemented and validated using mock-based tests.
-- Live Overpass integration: deferred due to non-JSON API responses.
-
-The main terrain preprocessing and ABM evaluation pipelines do not require access to the Overpass API.
