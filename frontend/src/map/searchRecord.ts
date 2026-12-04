@@ -77,9 +77,12 @@ export function reportCells(value: unknown, count: number): SearchedRecord['cell
 }
 
 export function readSearchRecords(value: unknown[], grid: GridSpec, caseKey: string): SearchRecord[] {
-  return value.map(item => {
+  const ids = new Set<string>()
+  const duplicates = new Set<string>()
+  const chains = new Map<string, SearchedRecord[]>()
+  const records = value.map(item => {
     const record = item as SearchRecord
-    if (!record || record.version !== 1 || record.caseKey !== caseKey || typeof record.id !== 'string' ||
+    if (!record || record.version !== 1 || record.caseKey !== caseKey || typeof record.id !== 'string' || !record.id ||
         typeof record.rawText !== 'string' || !record.rawText.trim() || record.rawText.length > 4000 ||
         typeof record.reviewer !== 'string' || !record.reviewer.trim() || record.reviewer.length > 80 ||
         typeof record.reason !== 'string' || !record.reason.trim() || record.reason.length > 1000 ||
@@ -89,6 +92,9 @@ export function readSearchRecords(value: unknown[], grid: GridSpec, caseKey: str
         !Array.isArray(record.point) || !validLocation(grid, record.point) || !reportRadii.includes(record.radius)) {
       throw new Error('저장된 현장 보고의 형식을 확인할 수 없습니다.')
     }
+    if (ids.has(record.id) || duplicates.has(record.duplicateKey)) throw new Error('저장된 현장 보고가 중복되었습니다.')
+    ids.add(record.id)
+    duplicates.add(record.duplicateKey)
     if (record.kind === 'blocked') return record
     // Previously stored approvals did not have a kind field.
     if ((record.kind !== undefined && record.kind !== 'searched') || !/^[a-f0-9]{64}$/.test(record.runKey) ||
@@ -97,8 +103,22 @@ export function readSearchRecords(value: unknown[], grid: GridSpec, caseKey: str
         typeof record.changed !== 'boolean' || !reportCells(record.cells, grid.rows * grid.columns)) {
       throw new Error('저장된 수색 기록의 형식을 확인할 수 없습니다.')
     }
-    return { ...record, kind: 'searched' as const }
-  }).sort((a, b) => b.approvedAtUtc.localeCompare(a.approvedAtUtc) || b.id.localeCompare(a.id))
+    const searched: SearchedRecord = { ...record, kind: 'searched' }
+    const key = JSON.stringify([searched.runKey, searched.stepSeconds])
+    const chain = chains.get(key) ?? []
+    chain.push(searched)
+    chains.set(key, chain)
+    return searched
+  })
+  for (const chain of chains.values()) {
+    chain.sort((a, b) => a.sequence - b.sequence)
+    const indices = chain[0].cells.map(([index]) => index)
+    if (chain.some((record, index) => record.sequence !== index + 1 || record.cells.length !== indices.length ||
+        record.cells.some(([cell], position) => cell !== indices[position]))) {
+      throw new Error('수색 보고의 반영 순서와 지도 결과가 일치하지 않습니다. 저장된 기록을 확인해 주세요.')
+    }
+  }
+  return records.sort((a, b) => b.approvedAtUtc.localeCompare(a.approvedAtUtc) || b.id.localeCompare(a.id))
 }
 
 export function latestSearchRecord(records: readonly SearchRecord[], runKey: string, elapsed: number) {

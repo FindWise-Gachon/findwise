@@ -98,6 +98,8 @@ Use **Candidate areas** to click two corners inside the analysis grid. FindWise 
 
 Field reports also accepts human-approved **No access** records. They mark the reported area on the map. The review list pairs these with **Search completed** reports from the same case when the circles overlap and the observation times are no more than 60 minutes apart. This is a review cue; movement settings and probability calculations remain separate.
 
+Approval details and adjusted cells are displayed together only after the browser storage transaction completes. Duplicate reports and stale updates from another tab stop the approval and require a fresh review. Recovery rejects duplicate records, missing or repeated sequence numbers, and changed cell support instead of applying an inconsistent snapshot. Backend radio history also commits review and map entries together and permits retry after a failed save. Browser records and backend radio history remain separate stores without automatic synchronization.
+
 ## Data and evaluation
 
 The optional backend terrain CLI aligns a numerical DEM to the grid exported by the map and derives slope and a validity mask. See the [terrain CLI](backend/README.md), [Yosemite data catalog](data/catalog/yosemite.md), and [evaluation draft](docs/evaluation.md).

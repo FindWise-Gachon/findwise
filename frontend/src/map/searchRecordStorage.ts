@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { GridSpec } from './grid'
-import { readIncidentMarker, type IncidentMarker } from './incident'
-import { latestSearchRecord, readSearchRecords, type NewSearchRecord, type SearchRecord } from './searchRecord'
+import { readIncidentMarker, type IncidentMarker } from './incident.ts'
+import { latestSearchRecord, readSearchRecords, type NewSearchRecord, type SearchRecord } from './searchRecord.ts'
 
 let database: Promise<IDBDatabase> | undefined
 function openRecords(): Promise<IDBDatabase> {
@@ -34,15 +34,19 @@ function openRecords(): Promise<IDBDatabase> {
   return database
 }
 
-async function loadRecords(caseKey: string, grid: GridSpec): Promise<SearchRecord[]> {
+export async function loadSearchRecords(caseKey: string, grid: GridSpec): Promise<SearchRecord[]> {
   const db = await openRecords()
   return new Promise((resolve, reject) => {
-    const read = db.transaction('approved').objectStore('approved').index('case').getAll(caseKey)
+    const transaction = db.transaction('approved')
+    const read = transaction.objectStore('approved').index('case').getAll(caseKey)
+    let records: SearchRecord[] = []
+    let failure: unknown
     read.onsuccess = () => {
-      try { resolve(readSearchRecords(read.result, grid, caseKey)) }
-      catch (error) { reject(error) }
+      try { records = readSearchRecords(read.result, grid, caseKey) }
+      catch (error) { failure = error; transaction.abort() }
     }
-    read.onerror = () => reject(read.error)
+    transaction.oncomplete = () => resolve(records)
+    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('수색 기록을 읽지 못했습니다.'))
   })
 }
 
@@ -85,10 +89,11 @@ export function useSearchRecords(caseKey: string, grid: GridSpec) {
   useEffect(() => {
     if (!caseKey) return
     let active = true
-    void loadRecords(caseKey, grid).then(records => {
+    void loadSearchRecords(caseKey, grid).then(records => {
       if (active) setLoaded({ key: caseKey, records, error: '' })
-    }, () => {
-      if (active) setLoaded({ key: caseKey, records: [], error: '수색 기록을 읽지 못했습니다. 브라우저 저장소를 확인해 주세요.' })
+    }, error => {
+      if (active) setLoaded({ key: caseKey, records: [], error: error instanceof Error
+        ? error.message : '수색 기록을 읽지 못했습니다. 브라우저 저장소를 확인해 주세요.' })
     })
     return () => { active = false }
   }, [caseKey, grid, revision])
