@@ -19,7 +19,31 @@ function modelPreview(): Plugin {
   return {
     name: 'findwise-model-preview',
     configureServer(server) {
-      const python = process.env.FINDWISE_PYTHON || fileURLToPath(new URL('../backend/.venv/bin/python', import.meta.url))
+      const python = process.env.FINDWISE_PYTHON || fileURLToPath(new URL(
+        process.platform === 'win32' ? '../backend/.venv/Scripts/python.exe' : '../backend/.venv/bin/python', import.meta.url))
+      const demPath = (region: NonNullable<ReturnType<typeof findRegion>>) => process.env[region.demEnv] ||
+        fileURLToPath(new URL(`../data/processed/${region.demFile}`, import.meta.url))
+      server.middlewares.use(server.config.base + 'api/analysis-status', async (request, response) => {
+        const send = (status: number, payload: unknown) => {
+          response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+          response.end(JSON.stringify(payload))
+        }
+        if (request.method !== 'GET') return send(405, { error: 'GET 요청이 필요합니다.' })
+        const region = findRegion(new URL(request.url ?? '/', 'http://localhost').searchParams.get('region') ?? defaultRegionId)
+        if (!region) return send(400, { error: '작업 지역을 확인해 주세요.' })
+        const controller = new AbortController()
+        response.once('close', () => controller.abort())
+        try {
+          const { stdout } = await runPython(python,
+            ['-B', '-m', 'app.analysis_status', JSON.stringify(gridManifest(region.grid))], {
+              cwd: backendPath, timeout: 10_000, maxBuffer: 64 * 1024, signal: controller.signal,
+              env: { ...process.env, FINDWISE_DEM_NPZ: demPath(region) },
+            })
+          if (!controller.signal.aborted) send(200, JSON.parse(stdout))
+        } catch {
+          if (!controller.signal.aborted) send(503, { error: '분석 자료를 확인하지 못했습니다. 백엔드 Python 환경을 확인해 주세요.' })
+        }
+      })
       for (const model of ['ring', 'abm', 'report'] as const) {
         server.middlewares.use(server.config.base + 'api/' + model, async (request, response) => {
           const send = (status: number, body: string) => {
@@ -89,8 +113,7 @@ function modelPreview(): Plugin {
           try {
             const result = runPython(python, ['-B', '-m', `app.${model}_preview`, grid, ...args], {
               cwd: backendPath, timeout: 30_000,
-              env: { ...process.env, FINDWISE_DEM_NPZ: process.env[region.demEnv] ||
-                fileURLToPath(new URL(`../data/processed/${region.demFile}`, import.meta.url)) }, maxBuffer: 4 * 1024 * 1024, signal: controller.signal,
+              env: { ...process.env, FINDWISE_DEM_NPZ: demPath(region) }, maxBuffer: 4 * 1024 * 1024, signal: controller.signal,
             })
             result.child.stdin?.on('error', () => { /* The process result handles early exits. */ })
             result.child.stdin?.end(stdin)

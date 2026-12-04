@@ -69,6 +69,14 @@ LKP는 `--lkp-xy X Y`(격자와 같은 투영좌표, m)로도 지정할 수 있�
 
 ## 지형과 이동 조건
 
+### 분석 자료 준비 상태
+
+로컬 Vite 개발 서버의 `GET /api/analysis-status?region=bukhansan`은 해당 지역의 수치 DEM을 검사합니다. 지역·격자 정의와 파일/환경변수 경로는 `frontend/src/map/regions.ts` 설정을 따르며, 모델 실행과 같은 경로를 사용합니다. 지역 ID를 모르면 400, Python 환경을 실행할 수 없으면 503, DEM 없음/검증 실패는 상태 JSON의 `missing`/`invalid`로 반환합니다. 서버의 실제 파일 경로는 응답하지 않습니다. 정적 빌드에는 이 API가 없습니다.
+
+검사는 DEM 버전·격자 ID·CRS·원점·행/열·셀 크기·m 단위, 배열 모양과 수치형, boolean `valid` 마스크를 확인합니다. 유효 셀의 고도·경사는 유한해야 하고 경사는 0–90° 범위여야 합니다. 유효 셀이 하나도 없으면 실행할 수 없습니다. 마스크에서 제외한 셀은 실제 모델 입력에서도 NaN으로 처리합니다. 현재 위치의 고도·경사·통행 가능 여부는 모델 실행 시 추가 검사합니다.
+
+북한산은 `data/processed/bukhansan-terrain.npz` 또는 `FINDWISE_BUKHANSAN_DEM_NPZ`, 요세미티는 `data/processed/yosemite-terrain.npz` 또는 `FINDWISE_DEM_NPZ`를 사용합니다. 새 파일을 준비한 후 화면의 **자료 다시 확인**을 누릅니다. 지형 PNG와 등고선 타일만으로 DEM 준비가 완료되지는 않습니다. Windows 개발 서버는 기본으로 `backend/.venv/Scripts/python.exe`를 사용하고, 다른 Python은 `FINDWISE_PYTHON`으로 지정합니다.
+
 지도에서 내보낸 격자 JSON으로 OSM 도로·수계와 복합 수역을 가져옵니다.
 
 ```bash

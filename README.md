@@ -2,6 +2,8 @@
 
 **[English](README.md) | [한국어](README.ko.md)**
 
+See the [team development guide and delivery plan](docs/development-plan.md) (Korean) for ownership, module contracts, acceptance criteria, and the submission schedule.
+
 **A search decision-support system combining missing-person location probability prediction with AI-assisted field information integration.**
 
 FindWise helps users decide **where to search first** and **how to revise a search plan when new field reports arrive**. The project aims to generate location probability maps from the last known position, elapsed time, and terrain, then update those maps using human-reviewed field information.
@@ -64,6 +66,8 @@ npm run dev
 ```
 
 Open the Local URL printed by Vite in a WebGL-capable browser with internet access. From `frontend/`, run `npm run lint`, `npm test`, and `npm run build`. GitHub Actions runs the same frontend checks on pull requests. The `Backend checks` workflow also runs the Python 3.13 unit tests in `backend/tests`. See the [backend README](backend/README.md) for the local setup and test command. Docker is optional for local development.
+
+In the development server, **Last Known Point** and **Data / Settings** show separate readiness for access data, linear terrain used by route traveling, and numerical elevation/slope data. The server checks the configured region DEM against the selected grid, metre units, and validity mask using the same validation as the model. Missing or incompatible DEMs block view enhancing (VE) and slope restrictions while leaving Ring and behaviors without DEM requirements available. Route traveling requires linear features in the terrain package; actual coverage inside the grid is checked during execution. Select **Check data again** after preparing data. Display contours and hillshade do not supply the numerical DEM.
 
 To run **Ring model** from the Last Known Point panel, first set up Python 3.13 from the repository root:
 
