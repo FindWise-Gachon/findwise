@@ -146,7 +146,8 @@ class AbmPreviewTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             dem = Path(directory) / "dem.npz"
             metadata = {"terrain_schema_version": 1, "grid": grid, "source": {"elevation_unit": "m", "version": "test-dem"}}
-            np.savez(dem, elevation_m=elevation, slope_deg=slope, metadata=json.dumps(metadata))
+            np.savez(dem, elevation_m=elevation, slope_deg=slope, valid=np.ones_like(slope, dtype=bool),
+                     metadata=json.dumps(metadata))
             result = abm_preview(grid, case, samples=8, dem_path=dem)
             self.assertEqual(result["abm_preview"]["dem_version"], "test-dem")
             self.assertEqual(result["abm_preview"]["slope_limit_deg"], 35)

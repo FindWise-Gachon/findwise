@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { abmBehaviorLabels, isAbmBehavior, type AbmBehavior } from './abmBehavior'
 import { localDateTime, parseLastSeenTime, type CaseInput } from './case'
+import { analysisBlockReason, type AnalysisStatus, type terrainAvailability } from './analysisStatus'
+import { AnalysisDataStatus } from './AnalysisDataStatus'
 
 function ConfirmTime({ utc, onConfirm, onCancel }: { utc: string; onConfirm: (utc: string) => void; onCancel?: () => void }) {
   const local = localDateTime(utc)
@@ -58,7 +60,7 @@ export type AbmOptions = { applyAccess: boolean; allowUnknown: boolean; behavior
 
 export type AnalysisSettings = { model: PreviewModel; hours: 1 | 2; abm: AbmOptions }
 
-export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunModel, modelSettings, onModelSettings, terrainReady, running, onPick, message }: {
+export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunModel, modelSettings, onModelSettings, analysisStatus, terrain, onRefreshData, running, onPick, message }: {
   input: CaseInput
   hasPending: boolean
   onInfo: () => void
@@ -67,7 +69,9 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
   onRunModel?: (model: PreviewModel, hours: 1 | 2, options: AbmOptions) => void
   modelSettings: AnalysisSettings
   onModelSettings: (value: AnalysisSettings) => void
-  terrainReady: boolean
+  analysisStatus: AnalysisStatus
+  terrain: ReturnType<typeof terrainAvailability>
+  onRefreshData: () => void
   running: PreviewModel | null
   onPick: () => void
   message: string
@@ -79,8 +83,11 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
   const setAbm = (options: Partial<AbmOptions>) => onModelSettings({ ...modelSettings, abm: { ...abm, ...options } })
   const modelName = model === 'ring' ? 'Ring 모델' : `ABM ${abmBehaviorLabels[abm.behavior]}`
   const needsTerrain = abm.applyAccess || abm.behavior === 'rt'
-  const canRun = Boolean(input.start && timeConfirmed && !hasPending && !running && (model !== 'abm' || !needsTerrain || terrainReady))
+  const terrainReady = terrain.connected
+  const blocked = analysisBlockReason(model, abm, analysisStatus, terrain)
+  const canRun = Boolean(input.start && timeConfirmed && !hasPending && !running && !blocked)
   return <section className="search-input">
+    {onRunModel && <AnalysisDataStatus status={analysisStatus} terrain={terrain} onRefresh={onRefreshData} />}
     {!input.start && <div className="workspace-next"><h3>어디를 먼저 살펴볼까요?</h3>
       <p className="field-help">마지막 확인 위치와 시각을 입력하면 모델이 계산한 가능성 분포를 지도에서 볼 수 있어요.</p>
     </div>}
@@ -152,6 +159,7 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
                 onClick={() => setAbm({ applyAccess: false })}>통행 조건 적용 해제</button>}
             </div>}
           </> : <p className="field-help">거리 기반 확률 지도 한 장 · 시간별 이동은 ABM을 선택하세요.</p>}
+          {blocked && <p className="save-warning" role="status">{blocked}</p>}
           <button className="primary-action" type="submit" disabled={!canRun}>{running ? `${modelName} 계산 중…` : `${modelName} 실행`}</button>
         </>}
         {onRunModel ? <details><summary>다른 분석 도구</summary>
