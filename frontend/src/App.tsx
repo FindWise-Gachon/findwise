@@ -3,6 +3,9 @@ import type { Map as MapInstance, MapMouseEvent } from 'maplibre-gl'
 import { Mountain, Folder, Layers, History, Map as MapIcon, Satellite, ChevronDown, ChevronUp, X, Plus, Minus, LocateFixed, ArrowUpRight, Info, SlidersHorizontal, RotateCcw, Check, MapPin, ArrowUp, Ruler, ClipboardCheck, Scan, Play, Pause } from 'lucide-react'
 import { exportTerrain } from './map/terrainDocument'
 import { useTerrain } from './map/useTerrain'
+import { analysisBlockReason, terrainAvailability } from './map/analysisStatus'
+import { useAnalysisStatus } from './map/useAnalysisStatus'
+import { AnalysisDataStatus } from './map/AnalysisDataStatus'
 import { localDateTime, readCase, readyCase, validLocation, type CaseInput } from './map/case'
 import { TerrainPanel } from './map/TerrainPanel'
 import { PointInfo } from './map/PointInfo'
@@ -75,6 +78,12 @@ type MapInteraction = 'locate' | 'measure' | 'report-point' | 'marker-point' | '
 function App() {
   const [settings, setSettings] = useState(readSettings)
   const terrain = useTerrain()
+  const analysis = useAnalysisStatus()
+  const terrainData = useMemo(() => terrainAvailability(terrain.document), [terrain.document])
+  const refreshAnalysisData = () => {
+    analysis.refresh()
+    if (!terrain.document) terrain.retry()
+  }
   const [caseInput, setCaseInput] = useState(initialCase)
   const [pendingLocation, setPendingLocation] = useState<[number, number] | null>(null)
   const [caseSaveError, setCaseSaveError] = useState('')
@@ -372,6 +381,8 @@ function App() {
   }
   const runPreview = async (model: PreviewModel, hours: 1 | 2, options: AbmOptions) => {
     if (previewRequest.current || pendingLocation || !caseInput.start || !readyCase(caseInput, analysisGrid)) return
+    const blocked = analysisBlockReason(model, options, analysis.status, terrainData)
+    if (blocked) { setDistanceMessage(blocked); return }
     let accessInput = null
     if (model === 'abm' && (options.applyAccess || options.behavior === 'rt')) {
       if (!terrain.document) {
@@ -978,7 +989,9 @@ function App() {
         {caseSaveError && <p role="alert">{caseSaveError}</p>}
         <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onInfo={inspectPoint}
           onTime={lastSeenUtc => updateCase({ ...caseInput, lastSeenUtc })}
-          onRun={runDistance} onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings} terrainReady={Boolean(terrain.document)} running={previewRunning} onPick={pickLocation} message={distanceMessage} />
+          onRun={runDistance} onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings}
+          analysisStatus={analysis.status} terrain={terrainData} onRefreshData={refreshAnalysisData}
+          running={previewRunning} onPick={pickLocation} message={distanceMessage} />
       </>}
       {panel === 'measure' && <MeasurePanel measurements={measurements} selected={measurement} onSelect={setSelectedMeasure}
         onStart={() => startMeasure(false)} onNew={() => startMeasure(true)} onUndo={undoMeasure}
@@ -1103,6 +1116,7 @@ function App() {
         </div>
       </section>}
       {panel === 'sources' && <section className="workspace-settings">
+        <AnalysisDataStatus status={analysis.status} terrain={terrainData} onRefresh={refreshAnalysisData} />
         <div className="settings-section"><h3>좌표로 위치 지정</h3><CoordinateEntry point={caseInput.start} onSelect={chooseLocation} /></div>
         <div className="settings-section"><h3>모델 결과 가져오기</h3>
           <label className="file-picker">결과 파일 선택<input aria-label="모델 결과 가져오기" type="file" accept=".json,application/json" onChange={event => {

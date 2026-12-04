@@ -4,6 +4,7 @@ import os
 import sys
 from collections import Counter
 from pathlib import Path
+from zipfile import BadZipFile
 
 import numpy as np
 
@@ -61,13 +62,21 @@ def load_dem(grid, path):
                         "grid_id", "crs", "origin_north_west", "rows", "columns", "cell_size_m",
                     ))):
                 raise ValueError("DEM grid or units differ")
-            elevation, slope = dem["elevation_m"], dem["slope_deg"]
+            elevation, slope, valid = dem["elevation_m"], dem["slope_deg"], dem["valid"]
             version = source["version"]
             if (elevation.shape != (grid["rows"], grid["columns"]) or slope.shape != elevation.shape or
-                    not isinstance(version, str) or not version):
+                    valid.shape != elevation.shape or valid.dtype.kind != "b" or
+                    elevation.dtype.kind not in "iuf" or slope.dtype.kind not in "iuf" or
+                    not isinstance(version, str) or not version.strip()):
                 raise ValueError("Invalid DEM shape or source version")
+            if (not valid.any() or np.any(valid & (
+                    ~np.isfinite(elevation) | ~np.isfinite(slope) | (slope < 0) | (slope > 90)))):
+                raise ValueError("Invalid DEM validity mask or slope")
+            # Use the same declared validity policy in readiness checks and actual runs.
+            elevation = np.where(valid, elevation, np.nan)
+            slope = np.where(valid, slope, np.nan)
             return elevation, slope, version
-    except (OSError, KeyError, TypeError, ValueError) as error:
+    except (OSError, KeyError, TypeError, ValueError, BadZipFile, EOFError) as error:
         raise PreviewInputError("현재 격자에 맞는 분석용 DEM을 준비해 주세요.") from error
 
 

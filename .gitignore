@@ -157,6 +157,7 @@ activemq-data/
 .envrc
 .envrc.*
 .venv
+/.venv-py310/
 env/
 venv/
 ENV/
@@ -232,3 +233,6 @@ __marimo__/
 !/data/cache/.gitkeep
 /data/evaluation/*
 !/data/evaluation/.gitkeep
+
+# Generated terrain assets
+/frontend/public/terrain/
