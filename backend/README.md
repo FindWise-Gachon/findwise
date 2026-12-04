@@ -227,7 +227,7 @@ PYTHONPATH=backend python -m app.radio.simulate --grid data/processed/grid.json 
 지도가 정확하고 실종자가 지도 분포에서 나온다고 가정한 합성 시나리오이므로 현장 성능의 증거가 아닙니다.
 `--grid`와 `--prior-npz`로 실제 확률 격자(예: Ring 모델 결과)를 지정할 수 있고, 큰 격자는 `--coarsen 5`처럼 셀을 합쳐 계산량을 줄입니다(확률 합 보존). 격자·확률 파일의 SHA-256이 출력에 기록됩니다. Ring 결과는 위의 `ring_model.py` 명령으로 먼저 만듭니다.
 
-### Vercel 함수 (`frontend/api/`)
+### Vercel 함수 (`api/`)
 
 | 경로 | 입력 | 설명 |
 | --- | --- | --- |

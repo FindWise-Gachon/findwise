@@ -7,7 +7,7 @@ import urllib.request
 from http.server import HTTPServer
 from pathlib import Path
 
-FUNCTION = Path(__file__).resolve().parents[2] / "frontend" / "api" / "radio.py"
+FUNCTION = Path(__file__).resolve().parents[2] / "api" / "radio.py"
 GRID = {"grid_id": "sample", "origin_north_west": [0, 200], "cell_size_m": 100, "rows": 2, "columns": 2}
 
 
@@ -18,7 +18,7 @@ def load_function():
     return module
 
 
-@unittest.skipUnless(FUNCTION.is_file(), "frontend/api/radio.py가 없습니다")
+@unittest.skipUnless(FUNCTION.is_file(), "api/radio.py가 없습니다")
 class VercelRadioFunctionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

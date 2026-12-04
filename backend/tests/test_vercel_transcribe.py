@@ -9,7 +9,7 @@ from http.server import HTTPServer
 from pathlib import Path
 from unittest import mock
 
-FUNCTION = Path(__file__).resolve().parents[2] / "frontend" / "api" / "transcribe.py"
+FUNCTION = Path(__file__).resolve().parents[2] / "api" / "transcribe.py"
 AUDIO = b"\x1a\x45\xdf\xa3" + b"fake-webm-audio" * 20
 
 
@@ -20,7 +20,7 @@ def load_function():
     return module
 
 
-@unittest.skipUnless(FUNCTION.is_file(), "frontend/api/transcribe.py가 없습니다")
+@unittest.skipUnless(FUNCTION.is_file(), "api/transcribe.py가 없습니다")
 class VercelTranscribeFunctionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
