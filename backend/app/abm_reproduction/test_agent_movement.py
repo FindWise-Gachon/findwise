@@ -1,5 +1,6 @@
-# 테스트
-# 가상 지형 생성 (특정 셀 하나를 진입 불가 영역으로 설정)
+"""Unit tests for basic Agent movement."""
+
+import unittest
 
 import numpy as np
 
@@ -8,51 +9,191 @@ from .grid import TerrainGrid
 from .agent import Agent
 
 
-# 1. Create grid configuration
-config = ABMConfig()
+class AgentMovementTests(unittest.TestCase):
 
-# 2. Create test terrain masks
-valid = np.ones(config.grid_shape, dtype=bool)
-inaccessible = np.zeros(config.grid_shape, dtype=bool)
+    def setUp(self):
 
-# 3. Mark one cell as inaccessible
-inaccessible[1500, 1502] = True
+        self.config = ABMConfig(
+            map_size_m=110.0,
+            grid_rows=11,
+            grid_cols=11,
+        )
 
-# 4. Create terrain grid
-grid = TerrainGrid(config, valid, inaccessible)
+        valid = np.ones(
+            self.config.grid_shape,
+            dtype=bool,
+        )
 
-# 5. Create agent
-agent = Agent(x=1500, y=1500)
+        inaccessible = np.zeros(
+            self.config.grid_shape,
+            dtype=bool,
+        )
 
-print("Initial position:", agent.position)
+        # Block the cell immediately east of (6, 5).
+        inaccessible[5, 7] = True
 
-# Test 1: Move to an accessible cell
-success = agent.move_to(1501, 1500, grid)
+        self.grid = TerrainGrid(
+            self.config,
+            valid,
+            inaccessible,
+        )
 
-print("\nTest 1: Normal movement")
-print("Success:", success)
-print("Position:", agent.position)
-print("Direction:", (agent.dx, agent.dy))
-print("History:", agent.history)
+        self.agent = Agent(x=5, y=5)
 
-# Test 2: Try to enter an inaccessible cell
-success = agent.move_to(1502, 1500, grid)
+    def test_move_to_accessible_cell(self):
 
-print("\nTest 2: Blocked movement")
-print("Success:", success)
-print("Position:", agent.position)
-print("History:", agent.history)
+        success = self.agent.move_to(
+            6,
+            5,
+            self.grid,
+        )
 
-# Test 3: Try to move outside the grid
-success = agent.move_to(3000, 1500, grid)
+        self.assertIs(success, True)
 
-print("\nTest 3: Outside movement")
-print("Success:", success)
-print("Position:", agent.position)
-print("History:", agent.history)
+        self.assertEqual(
+            self.agent.position,
+            (6, 5),
+        )
 
-# 6. Verify expected results
-assert agent.position == (1501, 1500)
-assert agent.history == [(1500, 1500)]
+        self.assertEqual(
+            (self.agent.dx, self.agent.dy),
+            (1, 0),
+        )
 
-print("\nAll movement tests passed!")
+        self.assertEqual(
+            self.agent.history,
+            [(5, 5)],
+        )
+
+    def test_move_to_inaccessible_cell(self):
+
+        self.assertTrue(
+            self.agent.move_to(6, 5, self.grid)
+        )
+
+        success = self.agent.move_to(
+            7,
+            5,
+            self.grid,
+        )
+
+        self.assertIs(success, False)
+
+        self.assertEqual(
+            self.agent.position,
+            (6, 5),
+        )
+
+        self.assertEqual(
+            (self.agent.dx, self.agent.dy),
+            (1, 0),
+        )
+
+        self.assertEqual(
+            self.agent.history,
+            [(5, 5)],
+        )
+
+    def test_move_outside_grid(self):
+
+        # Preserve the original outside-grid scenario.
+        self.assertTrue(
+            self.agent.move_to(6, 5, self.grid)
+        )
+
+        success = self.agent.move_to(
+            11,
+            5,
+            self.grid,
+        )
+
+        self.assertIs(success, False)
+
+        self.assertEqual(
+            self.agent.position,
+            (6, 5),
+        )
+
+        self.assertEqual(
+            (self.agent.dx, self.agent.dy),
+            (1, 0),
+        )
+
+        self.assertEqual(
+            self.agent.history,
+            [(5, 5)],
+        )
+
+    def test_adjacent_move_outside_grid(self):
+
+        # Isolate the boundary condition from
+        # the non-adjacent movement restriction.
+        agent = Agent(x=10, y=5)
+
+        success = agent.move_to(
+            11,
+            5,
+            self.grid,
+        )
+
+        self.assertIs(success, False)
+
+        self.assertEqual(
+            agent.position,
+            (10, 5),
+        )
+
+        self.assertEqual(
+            (agent.dx, agent.dy),
+            (0, 0),
+        )
+
+        self.assertEqual(
+            agent.history,
+            [],
+        )
+
+    def test_original_movement_sequence(self):
+
+        # Preserve the original sequential scenario.
+        destinations = [
+            (6, 5),
+            (7, 5),
+            (11, 5),
+        ]
+
+        results = []
+
+        for x, y in destinations:
+
+            results.append(
+                self.agent.move_to(
+                    x,
+                    y,
+                    self.grid,
+                )
+            )
+
+        self.assertEqual(
+            results,
+            [True, False, False],
+        )
+
+        self.assertEqual(
+            self.agent.position,
+            (6, 5),
+        )
+
+        self.assertEqual(
+            self.agent.history,
+            [(5, 5)],
+        )
+
+        self.assertEqual(
+            (self.agent.dx, self.agent.dy),
+            (1, 0),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

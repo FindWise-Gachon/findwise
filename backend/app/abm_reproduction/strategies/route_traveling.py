@@ -25,16 +25,70 @@ from ..grid import TerrainGrid
 from ..behaviors import random_walking_candidate, smooth_position
 from ..simulation import SimulationState, StepRecord
 from .direction_utils import forward_cells
+from ..time_policy import validate_run_parameters
 
 
-def route_traveling_candidate(agent: Agent, grid: TerrainGrid, linear_feature_mask: np.ndarray, previous_position: tuple[int, int], rng: np.random.Generator) -> tuple[int, int]:
+def validate_linear_feature_mask(
+    linear_feature_mask: np.ndarray,
+    grid: TerrainGrid,
+) -> None:
+    """Validate a boolean linear-feature mask against the grid."""
+
+    if not isinstance(linear_feature_mask, np.ndarray):
+        raise TypeError(
+            "linear_feature_mask must be a NumPy ndarray"
+        )
+
+    if linear_feature_mask.ndim != 2:
+        raise ValueError(
+            "linear_feature_mask must be two-dimensional"
+        )
+
     if linear_feature_mask.shape != grid.config.grid_shape:
-        raise ValueError('linear_feature_mask shape must match grid')
-    forward = forward_cells(agent, previous_position)
-    matches = [(x, y) for x, y in forward if grid.is_inside(x, y) and bool(linear_feature_mask[y, x])]
+        raise ValueError(
+            "linear_feature_mask shape must match grid"
+        )
+
+    if linear_feature_mask.dtype != np.dtype(bool):
+        raise TypeError(
+            "linear_feature_mask dtype must be bool"
+        )
+
+
+def route_traveling_candidate(
+    agent: Agent,
+    grid: TerrainGrid,
+    linear_feature_mask: np.ndarray,
+    previous_position: tuple[int, int],
+    rng: np.random.Generator,
+) -> tuple[int, int]:
+
+    validate_linear_feature_mask(
+        linear_feature_mask,
+        grid,
+    )
+
+    forward = forward_cells(
+        agent,
+        previous_position,
+    )
+
+    matches = [
+        (x, y)
+        for x, y in forward
+        if grid.is_inside(x, y)
+        and bool(linear_feature_mask[y, x])
+    ]
+
     if not matches:
-        return random_walking_candidate(agent, rng)
-    return matches[int(rng.integers(0, len(matches)))]
+        return random_walking_candidate(
+            agent,
+            rng,
+        )
+
+    return matches[
+        int(rng.integers(0, len(matches)))
+    ]
 
 
 def route_traveling_step(agent: Agent, grid: TerrainGrid, linear_feature_mask: np.ndarray, previous_position: tuple[int, int], rng: np.random.Generator) -> bool:
@@ -43,17 +97,52 @@ def route_traveling_step(agent: Agent, grid: TerrainGrid, linear_feature_mask: n
     return agent.move_to(round(smoothed[0]), round(smoothed[1]), grid)
 
 
-def run_route_traveling_continuous(agent: Agent, grid: TerrainGrid, linear_feature_mask: np.ndarray, state: SimulationState, num_steps: int, rng: np.random.Generator, steps_per_hour: int = 850) -> list[StepRecord]:
-    if num_steps < 0:
-        raise ValueError('num_steps must be non-negative')
-    if steps_per_hour <= 0:
-        raise ValueError('steps_per_hour must be positive')
+def run_route_traveling_continuous(
+    agent: Agent,
+    grid: TerrainGrid,
+    linear_feature_mask: np.ndarray,
+    state: SimulationState,
+    num_steps: int,
+    rng: np.random.Generator,
+    steps_per_hour: float = 850,
+) -> list[StepRecord]:
+
+    seconds_per_step = validate_run_parameters(
+        num_steps,
+        steps_per_hour,
+    )
+
+    validate_linear_feature_mask(
+        linear_feature_mask,
+        grid,
+    )
+
     records = []
+
     for _ in range(num_steps):
+
         current = agent.position
-        success = route_traveling_step(agent, grid, linear_feature_mask, state.previous_position, rng)
-        agent.elapsed_seconds += 3600.0 / steps_per_hour
+
+        success = route_traveling_step(
+            agent,
+            grid,
+            linear_feature_mask,
+            state.previous_position,
+            rng,
+        )
+
+        agent.elapsed_seconds += seconds_per_step
+
         state.previous_position = current
         state.step_count += 1
-        records.append(StepRecord(state.step_count, agent.position, agent.elapsed_seconds, success))
+
+        records.append(
+            StepRecord(
+                state.step_count,
+                agent.position,
+                agent.elapsed_seconds,
+                success,
+            )
+        )
+
     return records

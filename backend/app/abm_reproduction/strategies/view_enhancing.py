@@ -4,7 +4,8 @@
 
 # 논문에 없어 정한 규칙
 # - 가장 높은 칸이 여러 개면 무작위로 선택
-# - 고도를 알 수 없는 칸(격자 밖, 지형 데이터 없음, NaN)은 비교에서 제외
+# - 고도를 알 수 없는 칸(격자 밖, 지형 데이터 없음,
+#   NaN, 양·음의 무한대)은 비교에서 제외
 # - 진입 불가 칸도 비교에 포함 → 이동 단계에서 막혀 제자리 (논문 규칙)
 
 # 후보 선택 후 이동은 RW와 같다: 평활화 → 반올림 → move_to
@@ -16,6 +17,7 @@ from ..grid import TerrainGrid
 from ..behaviors import smooth_position
 from ..simulation import INITIAL_OFFSETS, SimulationState, StepRecord
 from .elevation import check_elevation, elevation_at
+from ..time_policy import validate_run_parameters
 
 
 def view_enhancing_candidate(
@@ -98,17 +100,14 @@ def run_view_enhancing_continuous(
     state: SimulationState,
     num_steps: int,
     rng: np.random.Generator,
-    steps_per_hour: int = 850,
+    steps_per_hour: float = 850,
 ) -> list[StepRecord]:
     """Continue VE without resetting the previous position."""
 
-    if num_steps < 0:
-        raise ValueError("num_steps must be non-negative")
-
-    if steps_per_hour <= 0:
-        raise ValueError("steps_per_hour must be positive")
-
-    seconds_per_step = 3600.0 / steps_per_hour
+    seconds_per_step = validate_run_parameters(
+        num_steps,
+        steps_per_hour,
+    )
     records = []
 
     for _ in range(num_steps):

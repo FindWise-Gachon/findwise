@@ -7,6 +7,8 @@ from .behaviors import (
     random_walking_candidate,
     smooth_position,
 )
+from numbers import Integral
+from .time_policy import validate_run_parameters
 
 
 def random_walking_step(
@@ -59,13 +61,10 @@ def run_random_walking(
 ) -> list[StepRecord]:
     """Run repeated Random Walking steps."""
 
-    if num_steps < 0:
-        raise ValueError("num_steps must be non-negative")
-
-    if steps_per_hour <= 0:
-        raise ValueError("steps_per_hour must be positive")
-
-    seconds_per_step = 3600.0 / steps_per_hour
+    seconds_per_step = validate_run_parameters(
+        num_steps,
+        steps_per_hour,
+    )
 
     # Temporary initialization for testing
     previous_position = agent.position
@@ -124,34 +123,86 @@ def initialize_simulation(
     grid: TerrainGrid,
     rng: np.random.Generator,
 ) -> SimulationState:
-    """Initialize movement using one adjacent cell."""
+    """Initialize movement using one accessible adjacent cell.
 
+    The original position is retained as the previous
+    temporal position. The initialization move establishes
+    the initial heading without advancing simulation time.
+    """
+
+    # 1. Validate coordinate types.
+    for name, value in (
+        ("x", agent.x),
+        ("y", agent.y),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, Integral)
+        ):
+            raise TypeError(
+                f"Initial coordinate {name} must be an integer"
+            )
+
+    # 2. Validate the initial position.
     if not grid.is_accessible(*agent.position):
-        raise ValueError("Initial position is inaccessible")
+        raise ValueError(
+            "Initial position is inaccessible"
+        )
 
-    if agent.history or agent.elapsed_seconds != 0:
-        raise ValueError("Agent must be in its initial state")
+    # 3. Require a fresh Agent state.
+    if (
+        agent.history
+        or agent.elapsed_seconds != 0
+        or agent.dx != 0
+        or agent.dy != 0
+    ):
+        raise ValueError(
+            "Agent must be in its initial state"
+        )
 
     start_position = agent.position
 
-    # Choose from accessible adjacent cells
+    # 4. Collect accessible adjacent cells.
     candidates = []
 
     for dx, dy in INITIAL_OFFSETS:
+
         new_x = agent.x + dx
         new_y = agent.y + dy
 
-        if grid.can_move(start_position, (new_x, new_y)):
-            candidates.append((new_x, new_y))
+        if grid.can_move(
+            start_position,
+            (new_x, new_y),
+        ):
+            candidates.append(
+                (new_x, new_y)
+            )
 
+    # 5. Reject isolated initial positions.
     if not candidates:
-        raise ValueError("No accessible adjacent cells")
+        raise ValueError(
+            "No accessible adjacent cells"
+        )
 
-    index = int(rng.integers(0, len(candidates)))
+    # 6. Select an initial destination uniformly.
+    index = int(
+        rng.integers(0, len(candidates))
+    )
+
     first_position = candidates[index]
 
-    agent.move_to(*first_position, grid)
+    # 7. Verify that initialization movement succeeds.
+    success = agent.move_to(
+        *first_position,
+        grid,
+    )
 
+    if not success:
+        raise RuntimeError(
+            "Initial movement failed"
+        )
+
+    # 8. Preserve the original initial position.
     return SimulationState(
         previous_position=start_position,
         step_count=0,
@@ -164,17 +215,14 @@ def run_random_walking_continuous(
     state: SimulationState,
     num_steps: int,
     rng: np.random.Generator,
-    steps_per_hour: int = 850,
+    steps_per_hour: float = 850,
 ) -> list[StepRecord]:
     """Continue RW without resetting the previous position."""
 
-    if num_steps < 0:
-        raise ValueError("num_steps must be non-negative")
-
-    if steps_per_hour <= 0:
-        raise ValueError("steps_per_hour must be positive")
-
-    seconds_per_step = 3600.0 / steps_per_hour
+    seconds_per_step = validate_run_parameters(
+        num_steps,
+        steps_per_hour,
+    )
     records = []
 
     for _ in range(num_steps):
