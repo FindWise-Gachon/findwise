@@ -21,22 +21,12 @@
 
 
 from dataclasses import dataclass, field
-from enum import Enum
+# from enum import Enum
 from typing import TYPE_CHECKING
+from .behavior_types import Behavior
 
 if TYPE_CHECKING:
     from .grid import TerrainGrid
-
-
-class Behavior(str, Enum):
-    """Six behavior categories used in the reference ABM."""
-
-    RANDOM_WALKING = "RW"
-    ROUTE_TRAVELING = "RT"
-    DIRECTION_TRAVELING = "DT"
-    STAYING_PUT = "SP"
-    VIEW_ENHANCING = "VE"
-    BACKTRACKING = "BT"
 
 
 @dataclass
@@ -47,7 +37,7 @@ class Agent:
     x: int
     y: int
 
-    # Current movement direction
+    # Last nonzero movement direction
     dx: int = 0
     dy: int = 0
 
@@ -57,7 +47,7 @@ class Agent:
     # Elapsed simulation time (seconds)
     elapsed_seconds: float = 0.0
 
-    # Previously visited cells
+    # Previous cells recorded before actual spatial movements
     history: list[tuple[int, int]] = field(default_factory=list)
 
     @property
@@ -70,11 +60,23 @@ class Agent:
         new_y: int,
         grid: "TerrainGrid",
     ) -> bool:
-        """Attempt a move using the movement policy of the grid."""
+        """Attempt a move using the movement policy of the grid.
 
-        if not grid.can_move(self.position, (new_x, new_y)):
+        History records actual spatial movement only.
+        A successful stay does not change history or
+        the last nonzero movement direction.
+        """
+
+        destination = (new_x, new_y)
+
+        if not grid.can_move(self.position, destination):
             return False
 
+        # A valid same-cell request is a successful stay.
+        if destination == self.position:
+            return True
+
+        # Record the previous cell only when movement occurs.
         self.history.append(self.position)
 
         self.dx = new_x - self.x
@@ -84,4 +86,3 @@ class Agent:
         self.y = new_y
 
         return True
-

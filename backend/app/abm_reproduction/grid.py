@@ -1,5 +1,6 @@
 # 격자 검사 기능 파일 - 이동 전, 목적지가 유효한지 확인하는 기능
 
+from numbers import Integral
 import numpy as np
 
 try:
@@ -14,27 +15,84 @@ class TerrainGrid:
     # 격자 객체 초기화
     def __init__(
         self,
-        config: ABMConfig, # 격자 크기, 해상도
-        valid_mask: np.ndarray, # 지형 데이터가 유효한 셀인지
-        inaccessible_mask: np.ndarray, # 진입 불가 영역인지
+        config: ABMConfig,
+        valid_mask: np.ndarray,
+        inaccessible_mask: np.ndarray,
     ):
-        self.config = config
+
+        if not isinstance(config, ABMConfig):
+            raise TypeError(
+                "config must be an ABMConfig instance"
+            )
 
         expected_shape = config.grid_shape
 
-        if valid_mask.shape != expected_shape:
-            raise ValueError("Invalid valid_mask shape")
+        self._validate_mask(
+            valid_mask,
+            expected_shape,
+            "valid_mask",
+        )
 
-        if inaccessible_mask.shape != expected_shape:
-            raise ValueError("Invalid inaccessible_mask shape")
+        self._validate_mask(
+            inaccessible_mask,
+            expected_shape,
+            "inaccessible_mask",
+        )
 
-        self.valid_mask = valid_mask.astype(bool)
-        self.inaccessible_mask = inaccessible_mask.astype(bool)
+        self.config = config
+
+        # Keep independent copies of the input masks.
+        self.valid_mask = valid_mask.copy()
+        self.inaccessible_mask = inaccessible_mask.copy()
+
+    @staticmethod
+    def _validate_mask(
+        mask: np.ndarray,
+        expected_shape: tuple[int, int],
+        name: str,
+    ) -> None:
+        """Validate a Boolean terrain mask."""
+
+        if not isinstance(mask, np.ndarray):
+            raise TypeError(
+                f"{name} must be a numpy.ndarray"
+            )
+
+        if mask.ndim != 2:
+            raise ValueError(
+                f"Invalid {name} shape"
+            )
+
+        if mask.shape != expected_shape:
+            raise ValueError(
+                f"Invalid {name} shape"
+            )
+
+        if mask.dtype != np.dtype(bool):
+            raise TypeError(
+                f"{name} must have Boolean dtype"
+            )
+
+    @staticmethod
+    def _is_integer_coordinate(value) -> bool:
+        """Check whether a coordinate is a non-Boolean integer."""
+
+        return (
+            isinstance(value, Integral)
+            and not isinstance(value, (bool, np.bool_))
+        )
 
     # 격자 범위 확인
     def is_inside(self, x: int, y: int) -> bool:
         """Check whether a cell is inside the grid."""
-        return (
+
+        if not self._is_integer_coordinate(x):
+            return False
+
+        if not self._is_integer_coordinate(y):
+            return False
+
+        return bool(
             0 <= x < self.config.grid_cols
             and 0 <= y < self.config.grid_rows
         )
@@ -54,9 +112,40 @@ class TerrainGrid:
 
         return True
 
-    def can_move(self, start: tuple[int, int], destination: tuple[int, int]) -> bool:
-        """Default paper reproduction rule: check the destination cell."""
-        return self.is_accessible(*destination)
+
+    def can_move(
+        self,
+        start: tuple[int, int],
+        destination: tuple[int, int],
+    ) -> bool:
+        """Check a local move between accessible grid cells.
+
+        The agent may stay in its current cell or move
+        to one of its eight adjacent cells.
+
+        Diagonal moves use destination-cell accessibility
+        without an additional corner-cutting restriction.
+        """
+
+        start_x, start_y = start
+        dest_x, dest_y = destination
+
+        # Both cells must be accessible.
+        if not self.is_accessible(start_x, start_y):
+            return False
+
+        if not self.is_accessible(dest_x, dest_y):
+            return False
+
+        # Use Python integers for safe coordinate arithmetic.
+        dx = abs(int(dest_x) - int(start_x))
+        dy = abs(int(dest_y) - int(start_y))
+
+        # Restrict movement to the 3x3 neighborhood.
+        if dx > 1 or dy > 1:
+            return False
+
+        return True
 
 
 if __name__ == "__main__":
