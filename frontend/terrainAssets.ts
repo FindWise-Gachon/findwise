@@ -25,6 +25,7 @@ async function readTerrainFile(path: string) {
 async function terrainSnapshot(region: Region) {
   const source = region.terrain
   let data: FeatureCollection
+  if (source.type === 'unavailable') throw new Error(source.message)
   if (source.type === 'prepared') {
     data = await readTerrainFile(source.file)
   } else {

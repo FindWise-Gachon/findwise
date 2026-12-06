@@ -60,7 +60,7 @@ export type AbmOptions = { applyAccess: boolean; allowUnknown: boolean; behavior
 
 export type AnalysisSettings = { model: PreviewModel; hours: 1 | 2; abm: AbmOptions }
 
-export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunModel, modelSettings, onModelSettings, analysisStatus, terrain, onRefreshData, running, onPick, message }: {
+export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunModel, modelSettings, onModelSettings, liveAbm, analysisStatus, terrain, onRefreshData, running, onPick, message }: {
   input: CaseInput
   hasPending: boolean
   onInfo: () => void
@@ -69,6 +69,7 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
   onRunModel?: (model: PreviewModel, hours: 1 | 2, options: AbmOptions) => void
   modelSettings: AnalysisSettings
   onModelSettings: (value: AnalysisSettings) => void
+  liveAbm: boolean
   analysisStatus: AnalysisStatus
   terrain: ReturnType<typeof terrainAvailability>
   onRefreshData: () => void
@@ -85,7 +86,7 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
   const needsTerrain = abm.applyAccess || abm.behavior === 'rt'
   const terrainReady = terrain.connected
   const blocked = analysisBlockReason(model, abm, analysisStatus, terrain)
-  const canRun = Boolean(input.start && timeConfirmed && !hasPending && !running && !blocked)
+  const canRun = Boolean(input.start && timeConfirmed && !hasPending && !running && !blocked && (model !== 'abm' || liveAbm))
   return <section className="search-input">
     {onRunModel && <AnalysisDataStatus status={analysisStatus} terrain={terrain} onRefresh={onRefreshData} />}
     {!input.start && <div className="workspace-next"><h3>어디를 먼저 살펴볼까요?</h3>
@@ -116,7 +117,7 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
           <label className="measure-picker">분석 모델
             <select value={model} onChange={event => onModelSettings({ ...modelSettings, model: event.target.value === 'abm' ? 'abm' : 'ring' })} disabled={Boolean(running)}>
               <option value="ring">Ring · 거리 기반</option>
-              <option value="abm">ABM · 행동 시뮬레이션</option>
+              <option value="abm" disabled={!liveAbm}>ABM · 단일 전략 실험{!liveAbm ? ' (기존 범위에서 실행)' : ''}</option>
             </select>
           </label>
           {model === 'abm' ? <>
