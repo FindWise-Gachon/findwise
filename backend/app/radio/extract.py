@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from .locate import Gazetteer, Place, parse_relative, resolve_from_place, resolve_relative
+from .locate import Gazetteer, Place, _key, parse_relative, resolve_from_place, resolve_relative
 from .schema import Confidence, EventType, FieldEvent, Location, RadioReport, Status
 from .update_map import GridSpec
 
@@ -175,9 +175,9 @@ def _anchor_place(prefix: str, gazetteer: Optional[Gazetteer], sentence: str) ->
     if len(found) != 1:
         return None
     place, _ = found[0]
-    compact = re.sub(r"\s+", "", prefix).lower()
+    compact = _key(prefix)  # 사전 비교와 같은 규칙(공백·대소문자·우리말 서수 통일)
     for name in (place.name, *place.aliases):
-        key = re.sub(r"\s+", "", name).lower()
+        key = _key(name)
         if any(compact.endswith(key + suffix) for suffix in _ANCHOR_SUFFIXES):
             return place
     return None
