@@ -31,7 +31,7 @@ from .radio.llm_client import from_env as llm_from_env
 from .radio.locate import Gazetteer
 from .radio.review import review_event
 from .radio.schema import APPLICABLE_STATUS, EventType, Status
-from .radio.update_map import GridSpec, apply_event, new_state
+from .radio.update_map import ClueParams, GridSpec, apply_event, new_state
 
 MAX_TEXT = 4000
 MAX_CELLS = 512
@@ -128,11 +128,12 @@ def _review(grid, data):
         indices = []
         base = np.full(grid.shape, 1.0 / (grid.rows * grid.cols))  # 확률이 바뀌지 않으므로 모양만 맞춘다
     before = new_state(base)
-    result = apply_event(before, after, grid)
+    # 셀 목록은 확률이 있는 셀 전부이므로, 목록 밖에 확률을 만들지 않는 방식(only_existing)으로 반영한다.
+    result = apply_event(before, after, grid, clue=ClueParams(only_existing=bool(indices)))
     if indices:
         outside = float(result.prob.sum()) - float(sum(result.prob.flat[i] for i in indices))
         if abs(outside) > 1e-9:
-            raise ValueError("이 보고는 현재 셀 목록 밖의 확률을 바꿉니다. 흔적 발견은 앱의 셀 목록 약속을 바꾼 뒤에 연결할 수 있습니다.")
+            raise ValueError("이 보고는 현재 셀 목록 밖의 확률을 바꿉니다.")
     entry = result.log[-1]
     return {
         "event": event_to_dict(after),

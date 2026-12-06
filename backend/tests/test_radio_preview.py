@@ -95,9 +95,13 @@ class ReviewActionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "셀 값"):
                 radio_preview(GRID, review(event, cells=None))
 
-    def test_clue_outside_cell_list_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "셀 목록 밖"):
-            radio_preview(GRID, review({**searched(), "type": "흔적 발견"}))
+    def test_clue_only_reweights_cells_in_the_list(self):
+        result = radio_preview(GRID, review({**searched(), "type": "흔적 발견"}))
+        self.assertTrue(result["applied"])
+        self.assertTrue(result["changed"])
+        self.assertEqual([index for index, _ in result["cells"]], [0, 1])  # 목록 밖 셀은 늘지 않는다
+        self.assertAlmostEqual(sum(mass for _, mass in result["cells"]), 1.0, places=9)
+        self.assertGreater(result["cells"][0][1], result["cells"][1][1])  # 발견 지점에 가까운 셀이 더 커진다
 
     def test_duplicate_blank_reviewer_and_processed_event_are_refused(self):
         with self.assertRaisesRegex(ValueError, "이미 반영"):
