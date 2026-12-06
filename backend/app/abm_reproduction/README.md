@@ -159,7 +159,7 @@ $env:PYTHONPATH = "$PWD\backend"
 **2. ABM 전체 테스트**
 
 ```powershell
-python -m unittest discover -s backend/app/abm_reproduction -p "test_*.py" -v
+python -m unittest discover -s backend/app/abm_reproduction -t backend -p "test_*.py" -v
 ```
 
 **3. 백엔드 전체 테스트**
@@ -174,9 +174,12 @@ python -m unittest discover -s backend/tests -p "test_*.py" -v
 python -m unittest app.abm_reproduction.test_probability_map -v
 ```
 
+※ ABM 전체 테스트 실행 시 상대 경로 import가 정상적으로
+처리되도록 `-t backend` 옵션을 지정합니다.
+
 현재까지 진행한 테스트는 모델 구현 및 데이터 처리 과정의 정상 동작을 확인하기 위한 것입니다. 실제 발견 위치를 활용한 모델의 예측 성능 평가는 추후 진행할 예정입니다.
 
-세부 구현 내용 및 검증 결과는 `README.md`와 `VALIDATION.md`에 별도로 정리할 예정입니다.
+세부 구현 내용 및 검증 결과는 `README.md`와 `VALIDATION.md`에 계속해 정리할 예정입니다.
 
 ## 3. 데모 데이터 안내
 
