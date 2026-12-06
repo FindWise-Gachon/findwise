@@ -27,7 +27,6 @@ def align_terrain(dem, grid, *, halo_cells=0):
     else:
         spec = GridSpec.from_dict(grid)
 
-
     rows, columns = spec.shape
     cell = spec.cell_size_m
 

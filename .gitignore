@@ -157,7 +157,7 @@ activemq-data/
 .envrc
 .envrc.*
 .venv
-/.venv-py310/
+.venv-py310/
 env/
 venv/
 ENV/
@@ -236,3 +236,21 @@ __marimo__/
 
 # Generated terrain assets
 /frontend/public/terrain/
+
+# Large source data
+data/raw/*.tif
+data/raw/*.tiff
+data/raw/*.pbf
+data/raw/*.osm
+
+# Osmium binaries (temporary exclusion)
+tools/osmium/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+
+# API keys and environment variables
+backend/.env
+frontend/.env.local
+

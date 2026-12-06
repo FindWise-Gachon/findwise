@@ -14,6 +14,11 @@
 # - 평활화 없이 기록 위치로 바로 이동 (경로를 정확히 되짚기 위해)
 # - 기록을 모두 되짚으면 제자리
 
+# BacktrackState.index points to the next movement-history target.
+# A new BT starts from state.previous_position.
+# Continuous BT retraces the movement history.
+# Failed targets are retained for retry.
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -21,17 +26,33 @@ import numpy as np
 from ..agent import Agent
 from ..grid import TerrainGrid
 from ..simulation import SimulationState, StepRecord
+from ..time_policy import validate_run_parameters
 
 
 @dataclass
 class BacktrackState:
     """Persistent state for Backtracking."""
 
-    # History index of the last backtracking target
+    # Index of the next movement-history target.
     index: int | None = None
 
-    # state.step_count right after the last BT step
+    # Simulation step count immediately after the last BT.
     last_step_count: int | None = None
+
+    # Pending target retained after a failed movement.
+    pending_target: tuple[int, int] | None = None
+
+
+def is_continuing_backtrack(
+    backtrack: BacktrackState,
+    state: SimulationState,
+) -> bool:
+    """Check whether the previous time step was BT."""
+
+    return (
+        backtrack.index is not None
+        and backtrack.last_step_count == state.step_count
+    )
 
 
 def backtracking_index(
@@ -39,19 +60,13 @@ def backtracking_index(
     backtrack: BacktrackState,
     state: SimulationState,
 ) -> int:
-    """Return the history index of the next BT target (-1 if exhausted)."""
+    """Return the next movement-history index."""
 
-    continuing = (
-        backtrack.index is not None
-        and backtrack.last_step_count == state.step_count
-    )
+    if not is_continuing_backtrack(backtrack, state):
 
-    # 1. A new backtrack starts from x(t-1)
-    if not continuing:
         return len(agent.history) - 1
 
-    # 2. A continuing backtrack goes one more cell back
-    return backtrack.index - 1
+    return backtrack.index
 
 
 def backtracking_candidate(
@@ -59,12 +74,32 @@ def backtracking_candidate(
     backtrack: BacktrackState,
     state: SimulationState,
 ) -> tuple[int, int]:
-    """Select the provisional BT position."""
+    """Select the provisional BT destination."""
 
-    index = backtracking_index(agent, backtrack, state)
+    continuing = is_continuing_backtrack(
+        backtrack,
+        state,
+    )
 
-    # Stay put when the history is exhausted
+    # A new BT starts from the previous temporal position.
+    if not continuing:
+
+        return state.previous_position
+
+    # Retry a failed target before advancing the cursor.
+    if backtrack.pending_target is not None:
+
+        return backtrack.pending_target
+
+    index = backtracking_index(
+        agent,
+        backtrack,
+        state,
+    )
+
+    # Stay when the movement history is exhausted.
     if index < 0:
+
         return agent.position
 
     return agent.history[index]
@@ -78,23 +113,59 @@ def backtracking_step(
 ) -> bool:
     """Perform one Backtracking movement attempt."""
 
-    # 1. Select a provisional destination
-    index = backtracking_index(agent, backtrack, state)
-    candidate = backtracking_candidate(agent, backtrack, state)
+    continuing = is_continuing_backtrack(
+        backtrack,
+        state,
+    )
 
-    # 2. Move without smoothing to retrace the exact route
-    if index < 0:
-        success = True
+    index = backtracking_index(
+        agent,
+        backtrack,
+        state,
+    )
+
+    candidate = backtracking_candidate(
+        agent,
+        backtrack,
+        state,
+    )
+
+    # Determine whether this target consumes a history entry.
+    consumes_history = (
+        index >= 0
+        and candidate == agent.history[index]
+    )
+
+    # The initial stationary BT does not consume a history entry.
+    if not continuing and candidate == agent.position:
+
+        consumes_history = False
+
+    # Retrace the route without smoothing.
+    success = agent.move_to(
+        *candidate,
+        grid,
+    )
+
+    if success:
+
+        backtrack.pending_target = None
+
+        if consumes_history:
+
+            backtrack.index = index - 1
+
+        else:
+
+            backtrack.index = index
+
     else:
-        success = agent.move_to(*candidate, grid)
 
-    # 3. Save the index (retry the same target after a failed move)
-    if index >= 0 and success:
+        # Keep the cursor and retry the same target.
         backtrack.index = index
-    else:
-        backtrack.index = index + 1
+        backtrack.pending_target = candidate
 
-    # 4. Mark this step as BT (the loop increments step_count next)
+    # The caller advances state.step_count after this step.
     backtrack.last_step_count = state.step_count + 1
 
     return success
@@ -107,19 +178,16 @@ def run_backtracking_continuous(
     backtrack: BacktrackState,
     num_steps: int,
     rng: np.random.Generator,
-    steps_per_hour: int = 850,
+    steps_per_hour: float = 850,
 ) -> list[StepRecord]:
     """Continue BT without resetting the previous position."""
 
     # rng is unused; kept to match the RW runner signature
 
-    if num_steps < 0:
-        raise ValueError("num_steps must be non-negative")
-
-    if steps_per_hour <= 0:
-        raise ValueError("steps_per_hour must be positive")
-
-    seconds_per_step = 3600.0 / steps_per_hour
+    seconds_per_step = validate_run_parameters(
+        num_steps,
+        steps_per_hour,
+    )
     records = []
 
     for _ in range(num_steps):

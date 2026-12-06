@@ -1,15 +1,20 @@
 # Staying Put (SP) 행동 파일 - 제자리에 머무르기
 # 후보 위치는 항상 현재 위치
 
-# 평활화 식을 적용해도 직전 이동의 0.45배만 남는다
-# 한 스텝 이동은 각 축 최대 1칸이므로 반올림하면 0이 되어 결과가 같다
-# 그래서 평활화와 move_to 없이 제자리에 둔다
+# alpha=0.55인 평활화 식을 적용하면 직전 이동의 0.45배만 남는다.
+# 한 스텝 이동은 각 축 최대 1칸이므로 반올림 후 현재 위치와 같다.
+# 따라서 SP에서는 평활화를 생략한다.
+
+# move_to를 호출하여 현재 셀의 접근 가능 여부를 검증한다.
+# 정상적인 제자리 머무르기는 위치, 이동 이력, 마지막 이동 방향을
+# 변경하지 않으며, 접근 불가 셀에서는 실패로 처리한다.
 
 import numpy as np
 
 from ..agent import Agent
 from ..grid import TerrainGrid
 from ..simulation import SimulationState, StepRecord
+from ..time_policy import validate_run_parameters
 
 
 def staying_put_candidate(
@@ -26,10 +31,15 @@ def staying_put_step(
     previous_position: tuple[int, int],
     rng: np.random.Generator,
 ) -> bool:
-    """Perform one Staying Put step."""
+    """Perform one Staying Put step.
 
-    # The SP candidate is the current cell, so the agent does not move
-    return True
+    A successful stay preserves position, movement history,
+    and the last nonzero movement direction.
+    """
+
+    candidate = staying_put_candidate(agent)
+
+    return agent.move_to(*candidate, grid)
 
 
 def run_staying_put_continuous(
@@ -38,17 +48,14 @@ def run_staying_put_continuous(
     state: SimulationState,
     num_steps: int,
     rng: np.random.Generator,
-    steps_per_hour: int = 850,
+    steps_per_hour: float = 850,
 ) -> list[StepRecord]:
     """Continue SP without resetting the previous position."""
 
-    if num_steps < 0:
-        raise ValueError("num_steps must be non-negative")
-
-    if steps_per_hour <= 0:
-        raise ValueError("steps_per_hour must be positive")
-
-    seconds_per_step = 3600.0 / steps_per_hour
+    seconds_per_step = validate_run_parameters(
+        num_steps,
+        steps_per_hour,
+    )
     records = []
 
     for _ in range(num_steps):
