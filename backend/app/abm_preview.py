@@ -116,6 +116,10 @@ def abm_preview(grid, case, *, samples=SAMPLES, dem_path=None):
     if apply_access or behavior == "rt":
         try:
             reviewed_access, linear_features = build_access({**reviewed, "grid": grid})
+
+            if behavior == "rt":
+                linear_features = linear_features == 1
+
         except (KeyError, ValueError, TypeError, RuntimeError) as error:
             raise PreviewInputError("지형 자료를 처리하지 못했습니다. 지형 설정을 확인해 주세요.") from error
         if apply_access:
