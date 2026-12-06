@@ -1,4 +1,4 @@
-import { cellCenter, projectedToCell, toLngLat, toProjected, type GridSpec } from './grid.ts'
+import { gridManifest, cellCenter, projectedToCell, toLngLat, toProjected, type GridSpec } from './grid.ts'
 import { isAbmBehavior, type AbmBehavior } from './abmBehavior.ts'
 
 type Mass = [cellIndex: number, probability: number]
@@ -11,6 +11,8 @@ export type Timeline = {
   maxMass: number
   terrainRevision?: string
   synthetic: boolean
+  simulation?: { samples: number; seed: number; runId: string; pmf: Record<string, number>
+    referenceKind: 'incident' | 'demo'; ippType: 'LKP' | 'PLS' }
   abmPreview?: {
     samples: number; seed: number
     behavior?: AbmBehavior
@@ -61,6 +63,32 @@ export function abmTimelineBounds(grid: GridSpec, timeline: Timeline): [[number,
     [Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))]]
 }
 
+export function isAbmTimeline(timeline: Timeline | null | undefined) {
+  return Boolean(timeline?.abmPreview || timeline?.simulation)
+}
+
+export function assertTimelineGrid(value: unknown, grid: GridSpec) {
+  if (!value || typeof value !== 'object') throw new Error('결과의 격자 정의가 없습니다.')
+  const candidate = value as Record<string, unknown>
+  const expected = gridManifest(grid)
+  const keys = ['schema_version', 'grid_id', 'crs', 'origin_north_west', 'cell_size_m', 'rows', 'columns',
+    'cell_count', 'projected_extent', 'geo_transform', 'array_order', 'coordinate_order', 'boundary_policy'] as const
+  if (keys.some(key => JSON.stringify(candidate[key]) !== JSON.stringify(expected[key]))) {
+    throw new Error('현재 분석 범위와 결과의 격자·해상도가 다릅니다. 같은 격자로 계산한 결과를 선택해 주세요.')
+  }
+  // pyproj and proj4 may serialize equivalent definitions differently (e.g. +type=crs).
+  // Check projected control points instead of requiring identical PROJ strings.
+  try {
+    if (typeof candidate.proj4 !== 'string' || !candidate.proj4 || candidate.proj4.length > 2048) throw new Error()
+    const sourceGrid = { ...grid, projection: candidate.proj4 }
+    const [w, s, e, n] = expected.projected_extent
+    for (const point of [[w, n], [e, s], [(w + e) / 2, (s + n) / 2]] as [number, number][]) {
+      const projected = toProjected(sourceGrid, toLngLat(grid, point))
+      if (!projected.every(Number.isFinite) || Math.hypot(projected[0] - point[0], projected[1] - point[1]) > .001) throw new Error()
+    }
+  } catch { throw new Error('결과의 투영 좌표계가 현재 격자와 일치하지 않습니다.') }
+}
+
 export function readTimeline(value: unknown, grid: GridSpec): Timeline {
   const fail = () => new Error('시간별 결과 JSON의 격자, LKP, 시각 또는 셀 값을 확인해 주세요.')
   if (!value || typeof value !== 'object') throw fail()
@@ -96,7 +124,26 @@ export function readTimeline(value: unknown, grid: GridSpec): Timeline {
   const lastSeenMs = Date.parse(last_seen_utc)
   if (!Number.isFinite(lastSeenMs) || new Date(lastSeenMs).toISOString() !== last_seen_utc) throw fail()
 
+  const data = value as Record<string, unknown>
+  let simulation: Timeline['simulation']
+  if (data.grid !== undefined) assertTimelineGrid(data.grid, grid)
+  if (data.abm_simulation !== undefined) {
+    if (result_kind !== 'model' || abm_preview !== undefined || !data.abm_simulation || typeof data.abm_simulation !== 'object') throw fail()
+    assertTimelineGrid(data.grid, grid)
+    const { schema_version: version, num_agents: samples, master_seed: seed, run_id: runId, pmf } = data.abm_simulation as Record<string, unknown>
+    if (version !== 1 || typeof samples !== 'number' || !Number.isSafeInteger(samples) || samples < 1 ||
+        typeof seed !== 'number' || !Number.isSafeInteger(seed) || seed < 0 ||
+        typeof runId !== 'string' || !runId.trim() || runId.length > 200 || !pmf || typeof pmf !== 'object' || Array.isArray(pmf) ||
+        (data.reference_kind !== 'incident' && data.reference_kind !== 'demo') || (data.ipp_type !== 'LKP' && data.ipp_type !== 'PLS')) throw fail()
+    const weights = Object.entries(pmf)
+    if (weights.length !== 6 || weights.some(([key, weight]) => !['RW', 'RT', 'DT', 'SP', 'VE', 'BT'].includes(key) ||
+        typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0 || weight > 1) ||
+        Math.abs(weights.reduce((sum, [, weight]) => sum + Number(weight), 0) - 1) > 1e-8) throw fail()
+    simulation = { samples, seed, runId, pmf: { ...pmf } as Record<string, number>,
+      referenceKind: data.reference_kind, ippType: data.ipp_type }
+  }
   let maxMass = 0
+  let movingMaxMass = 0
   let previous = -1
   for (const frame of frames) {
     if (!frame || !Number.isSafeInteger(frame.elapsed_seconds) || frame.elapsed_seconds <= previous ||
@@ -113,10 +160,13 @@ export function readTimeline(value: unknown, grid: GridSpec): Timeline {
       seen.add(index)
       total += mass
       maxMass = Math.max(maxMass, mass)
+      if (frame.elapsed_seconds > 0) movingMaxMass = Math.max(movingMaxMass, mass)
     }
-    if (total > 1 + 1e-8 || (abmPreview && Math.abs(total - 1) > 1e-8)) throw fail()
+    if (total > 1 + 1e-8 || ((abmPreview || simulation) && Math.abs(total - 1) > 1e-8)) throw fail()
   }
-  return { label: model_version, start: [lkp[0], lkp[1]], lastSeenMs, frames, maxMass, terrainRevision: terrain_revision as string | undefined, synthetic: result_kind === 'synthetic', ...(abmPreview ? { abmPreview } : {}) }
+  // Exclude the initial point mass from the shared color scale for simulated later times.
+  if (simulation && movingMaxMass > 0) maxMass = movingMaxMass
+  return { ...(simulation ? { simulation } : {}), label: model_version, start: [lkp[0], lkp[1]], lastSeenMs, frames, maxMass, terrainRevision: terrain_revision as string | undefined, synthetic: result_kind === 'synthetic', ...(abmPreview ? { abmPreview } : {}) }
 }
 
 export function demoTimeline(grid: GridSpec, lkp?: [number, number], lastSeenMs = Date.parse('2026-01-01T00:00:00.000Z')): Timeline {

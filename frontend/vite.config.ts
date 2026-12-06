@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { defaultRegionId, findRegion } from './src/map/regions.ts'
 import { terrainAssets } from './terrainAssets.ts'
+import { modelAssets } from './modelAssets.ts'
 import { gridManifest, projectedToCell, toProjected } from './src/map/grid.ts'
 import { isAbmBehavior } from './src/map/abmBehavior.ts'
 
@@ -78,6 +79,7 @@ function modelPreview(): Plugin {
             if (!isCoordinatePair(point) || !projectedToCell(analysisGrid, ...point)) return reject(400, '분석 범위 안에서 위치를 선택해 주세요.')
             args = point.map(String)
           } else if (model === 'abm') {
+            if (!region.liveAbm) return reject(400, '20km 영역에서는 사전 계산된 ABM 결과를 불러와 주세요. 단일 전략 실행은 기존 범위에서 지원합니다.')
             if (!point || typeof point !== 'object') return reject(400, 'ABM 입력 형식을 확인해 주세요.')
             const { lkp, last_seen_utc, hours, terrain, allow_unknown, behavior, slope_limit,
               apply_access = terrain !== null } = point as Record<string, unknown>
@@ -113,7 +115,7 @@ function modelPreview(): Plugin {
           try {
             const result = runPython(python, ['-B', '-m', `app.${model}_preview`, grid, ...args], {
               cwd: backendPath, timeout: 30_000,
-              env: { ...process.env, FINDWISE_DEM_NPZ: demPath(region) }, maxBuffer: 4 * 1024 * 1024, signal: controller.signal,
+              env: { ...process.env, FINDWISE_DEM_NPZ: demPath(region) }, maxBuffer: Math.ceil(analysisGrid.rows * analysisGrid.columns / 3) * 4 + 64 * 1024, signal: controller.signal,
             })
             result.child.stdin?.on('error', () => { /* The process result handles early exits. */ })
             result.child.stdin?.end(stdin)
@@ -132,4 +134,4 @@ function modelPreview(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), terrainAssets(), modelPreview()] })
+export default defineConfig({ plugins: [react(), terrainAssets(), modelAssets(), modelPreview()] })

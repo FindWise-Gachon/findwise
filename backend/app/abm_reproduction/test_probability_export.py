@@ -35,6 +35,12 @@ class TestProbabilityExport(unittest.TestCase):
         doc = self.timeline()
         self.assertEqual(doc['result_kind'], 'model')
         self.assertNotIn('abm_preview', doc)
+        self.assertEqual(doc['grid'], self.sparse.grid_spec.to_dict())
+        self.assertEqual(doc['abm_simulation']['num_agents'], self.sparse.num_agents)
+        self.assertEqual(doc['abm_simulation']['master_seed'], self.sparse.metadata['master_seed'])
+        self.assertEqual(doc['abm_simulation']['pmf'], self.sparse.metadata['pmf'])
+        doc['abm_simulation']['pmf']['RW'] = -1
+        self.assertNotEqual(doc['abm_simulation']['pmf'], self.sparse.metadata['pmf'])
         self.assertEqual(doc['lkp'], list(self.case['ipp_lonlat']))
         self.assertEqual([f['elapsed_seconds'] for f in doc['frames']], [0, 3596, 10800])
         for i, frame in enumerate(doc['frames']):

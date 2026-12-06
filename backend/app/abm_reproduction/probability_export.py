@@ -149,7 +149,12 @@ def build_timeline_document(sparse, *, ipp_lonlat, ipp_type, reference_utc,
     return dict(schema_version=1, grid_id=sparse.grid_spec.grid_id,
                 model_version=version, lkp=case['ipp_lonlat'],
                 last_seen_utc=reference_utc, result_kind='model', frames=frames,
-                ipp_type=ipp_type, reference_kind=reference_kind)
+                ipp_type=ipp_type, reference_kind=reference_kind,
+                grid=sparse.grid_spec.to_dict(),
+                abm_simulation=dict(schema_version=1, num_agents=sparse.num_agents,
+                                    master_seed=sparse.metadata['master_seed'],
+                                    run_id=sparse.metadata['run_id'],
+                                    pmf=json.loads(_json_bytes(sparse.metadata['pmf']))))
 
 
 def save_timeline_json(path, sparse, **case):

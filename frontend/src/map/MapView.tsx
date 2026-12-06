@@ -10,8 +10,8 @@ import { boundary, emptyGrid, gridExtent, gridMinZoom, toLngLat, visibleGrid } f
 import { distanceBands, type DistanceRun } from './distance'
 import { paintRingOverlay } from './ringOverlay'
 import type { RingResult } from './ring'
-import type { Timeline } from './timeline'
-import { paintTimelineFrame } from './timelineOverlay'
+import { isAbmTimeline, type Timeline } from './timeline'
+import { paintTimelineFrame, timelineRasterSize } from './timelineOverlay'
 import type { MapStatusEvent } from './status'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -68,13 +68,14 @@ function showHeatmap(map: MapInstance, run: DistanceRun | null, ring: RingResult
   if (!run && !ring && !timeline) return
 
   const canvas = document.createElement('canvas')
-  canvas.width = analysisGrid.columns
-  canvas.height = analysisGrid.rows
+  const raster = isAbmTimeline(timeline) ? timelineRasterSize(analysisGrid) : analysisGrid
+  canvas.width = raster.columns
+  canvas.height = raster.rows
   const context = canvas.getContext('2d')
   if (!context) return
   const image = context.createImageData(canvas.width, canvas.height)
   if (timeline) {
-    paintTimelineFrame(analysisGrid, timeline, step, colorMax ?? timeline.maxMass, image.data)
+    paintTimelineFrame(analysisGrid, timeline, step, colorMax, image.data)
   } else if (ring) {
     paintRingOverlay(ring, analysisGrid, image.data)
   } else if (run) {
@@ -90,7 +91,7 @@ function showHeatmap(map: MapInstance, run: DistanceRun | null, ring: RingResult
   context.putImageData(image, 0, 0)
   map.addSource('distance-raster', { type: 'canvas', canvas, coordinates: rasterCorners, animate: false })
   map.addLayer({ id: 'distance-raster', type: 'raster', source: 'distance-raster',
-    paint: { 'raster-resampling': ring || timeline?.abmPreview ? 'linear' : 'nearest', 'raster-fade-duration': 0 } }, 'contours')
+    paint: { 'raster-resampling': ring || isAbmTimeline(timeline) ? 'linear' : 'nearest', 'raster-fade-duration': 0 } }, 'contours')
 
 }
 
