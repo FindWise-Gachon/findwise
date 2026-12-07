@@ -43,7 +43,8 @@ _LOC_RELATIVE = re.compile(r"여기|현재\s*위치|제\s*위치|우리\s*위치
 _INCOMPLETE = re.compile(r"못\s*갔.*(봤|수색)|미완료|완료\s*아님|안\s*끝|끝(?:나|내)지\s*(?:않|못)|완료되지\s*않|마치지\s*(?:못|않)"
                          r"|못\s*(?:끝|마쳤|마쳐|마치|마무리|완료|종료)|(?:완료|종료|마무리)\S{0,4}\s*못")
 # 이미 해소된 위험·통제는 새 이벤트가 아니다 (기록만)
-_RESOLVED = re.compile(r"(?:위험|낙석|붕괴|통제|통행|진입)\S{0,4}\s*(?:해제|해소|사라|없어졌|풀렸|치웠|복구)")
+_RESOLVED = re.compile(r"(?:위험|낙석|붕괴|통제|통행|진입)\S{0,4}\s*(?:\S{1,5}\s*)?"
+                       r"(?:해제|해소|사라|없어졌|풀렸|치웠|치워|치운|제거|복구)")
 # "위험은 없다", "위험한 곳은 없었고"처럼 위험 바로 뒤에서 부정하는 표현 (곳·지역 같은 말 한 마디만 사이에 허용:
 # 아무 말이나 허용하면 "낙석 위험, 길도 없습니다"의 위험을 놓친다)
 _HAZARD_NEGATED = re.compile(r"(위험|낙석|붕괴)\S{0,3}\s*(?:(?:곳|지역|구간|부분|데|것)\S{0,2}\s*)?(없|아니)")
@@ -51,6 +52,9 @@ _HAZARD_NEGATED = re.compile(r"(위험|낙석|붕괴)\S{0,3}\s*(?:(?:곳|지역|
 # 이벤트를 만들지 않고, 지휘관이 이전 이벤트를 거절한 뒤 올바른 내용으로 다시 보고하게 한다
 _RETRACTION = re.compile(r"취소|철회|정정|번복|착오|잘못\s*(?:말씀|보고|전달|알려|들었|봤|확인)|없던\s*(?:일|걸로)"
                          r"|무시\s*(?:하세요|해\s*주|바랍|하십시오)")
+# "A가 아니라 B", "A는 아니고 B": A는 부정된 내용이다. B만 읽는다. "뿐만 아니라"는 부정이 아니라 추가다
+_NOT_BUT = re.compile(r"(?:것|게|건|거|이|가|은|는)?\s*아니(?:라|고)(?![가-힣])")
+_ADDITIVE = re.compile(r"뿐(?:만)?\s*아니라")
 _HAZARD = re.compile(r"낙석|위험|붕괴")
 _BLOCKED = re.compile(
     r"진입\s*불가|접근\s*불가|통행\s*불가|못\s*내려|못\s*갔"
@@ -73,6 +77,18 @@ _ROUGH = re.compile(r"대충|훑")
 # 소수점("1.5 km")은 문장 끝이 아니다: 숫자 사이의 마침표는 나누지 않는다
 _SENTENCE_SPLIT = re.compile(r"(?:[!?;\n]|\.(?!\d)|(?<!\d)\.)+")
 
+# 끊긴 말: "수색 완... 완료했습니다"의 말줄임표는 문장 끝이 아니다. 같은 글자를 반복한 더듬기는 한 번으로 줄이고
+# "음..." 같은 군말은 뺀다. 원문(raw_text)은 그대로 두고 문장을 나누기 전 복사본에만 쓴다
+_ELLIPSIS = r"(?:\.{2,}|…+|·{2,})"
+_STUTTER = re.compile(rf"([가-힣]{{1,3}})\s*{_ELLIPSIS}\s*\1")
+_FILLER = re.compile(rf"(?:^|(?<=\s))(?:음|어|그|저|에)\s*{_ELLIPSIS}\s*")
+
+
+def _clean_speech(text: str) -> str:
+    for _ in range(2):
+        text = _STUTTER.sub(r"\1", text)
+    return _FILLER.sub(" ", text)
+
 
 @dataclass(frozen=True)
 class Extraction:
@@ -90,7 +106,12 @@ def classify(sentence: str) -> Optional[tuple[EventType, str]]:
     '위험은 없다'처럼 위험을 부정하는 표현은 위험 요소가 아니며, 같은 표현을 '아무것도 없다(미발견)'로도
     읽지 않도록 그 부분을 뺀 나머지 문장으로 다른 규칙을 판단한다.
     """
-    if _INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _RETRACTION.search(sentence):
+    if _RETRACTION.search(sentence):
+        return None
+    split = _NOT_BUT.search(sentence)
+    if split and not _ADDITIVE.search(sentence):
+        return classify(sentence[split.end():])  # "A가 아니라 B": 부정된 A는 버리고 B만 읽는다
+    if _INCOMPLETE.search(sentence) or _RESOLVED.search(sentence):
         return None
     negated = _HAZARD_NEGATED.search(sentence)
     if _HAZARD.search(sentence) and not negated:
@@ -113,7 +134,7 @@ def is_deliberate_skip(sentence: str) -> bool:
     이런 문장은 규칙이 못 읽은 것이 아니라 읽고 버린 것이라, 보조 해석(fallback)에도 넘기지 않는다.
     """
     return bool(_INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _HAZARD_NEGATED.search(sentence)
-                or _RETRACTION.search(sentence))
+                or _RETRACTION.search(sentence) or (_NOT_BUT.search(sentence) and not _ADDITIVE.search(sentence)))
 
 
 def find_location(sentence: str) -> Location:
@@ -208,9 +229,9 @@ def extract_report(text: str, report_id: str, reporter: str = "",
 
     warnings: list[str] = []
     events: list[FieldEvent] = []
-    for sentence in (s.strip() for s in _SENTENCE_SPLIT.split(raw)):
-        if not sentence:
-            continue
+    sentences = [s for s in (t.strip() for t in _SENTENCE_SPLIT.split(_clean_speech(raw))) if s]
+    carry_not_found = False  # 위치 없이 먼저 나온 "발견하지 못했습니다"를 뒤의 수색 완료 이벤트 메모로 넘긴다
+    for index, sentence in enumerate(sentences):
         result = classify(sentence)
         if result is None and fallback is not None and not is_deliberate_skip(sentence):
             guess = fallback(sentence)
@@ -221,12 +242,18 @@ def extract_report(text: str, report_id: str, reporter: str = "",
             if _RETRACTION.search(sentence):
                 warnings.append(f"앞선 보고를 취소·정정하는 문장이라 이벤트를 만들지 않았습니다: '{sentence}' "
                                 "(이전 이벤트를 거절하고 올바른 내용으로 다시 보고해 주세요)")
+            elif _NOT_BUT.search(sentence) and not _ADDITIVE.search(sentence):
+                warnings.append(f"'아니라/아니고'로 부정한 내용이라 이벤트를 만들지 않았습니다: '{sentence}'")
             else:
                 warnings.append(f"유형을 판단하지 못한 문장: '{sentence}'")
             continue
         kind, rule = result
         location, location_warnings = locate_sentence(sentence, gazetteer, reference_xy, grid)
         warnings += location_warnings
+        if (rule == "not_found" and not location.value and not events
+                and any((r := classify(s)) is not None and r[0] == EventType.SEARCHED for s in sentences[index + 1:])):
+            carry_not_found = True  # 뒤에 수색 완료가 나온다. 따로 이벤트를 만들지 않고 그 이벤트의 메모로 붙인다
+            continue
         # 위치 없이 '아무것도 없다'만 말한 문장은 바로 앞 수색 완료 이벤트의 설명으로 붙인다
         if (rule == "not_found" and not location.value and events
                 and events[-1].type == EventType.SEARCHED):
@@ -235,7 +262,8 @@ def extract_report(text: str, report_id: str, reporter: str = "",
         if rule == "llm":
             note = f"[AI 해석] {sentence}"
         elif kind == EventType.SEARCHED:
-            note = "흔적 없음" if rule == "not_found" else ""  # 뒤 문장의 '아무것도 없다'가 붙을 수 있게 비워 둔다
+            note = "흔적 없음" if (rule == "not_found" or carry_not_found) else ""  # 뒤 문장의 '아무것도 없다'가 붙을 수 있게 비워 둔다
+            carry_not_found = False
         else:
             note = sentence
         if not location.value:
