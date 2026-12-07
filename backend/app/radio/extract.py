@@ -230,6 +230,7 @@ def extract_report(text: str, report_id: str, reporter: str = "",
     warnings: list[str] = []
     events: list[FieldEvent] = []
     sentences = [s for s in (t.strip() for t in _SENTENCE_SPLIT.split(_clean_speech(raw))) if s]
+    last_event_sentence = -1  # 마지막으로 이벤트를 만든(또는 합친) 문장의 번호
     carry_not_found = False  # 위치 없이 먼저 나온 "발견하지 못했습니다"를 뒤의 수색 완료 이벤트 메모로 넘긴다
     for index, sentence in enumerate(sentences):
         result = classify(sentence)
@@ -249,6 +250,12 @@ def extract_report(text: str, report_id: str, reporter: str = "",
             continue
         kind, rule = result
         location, location_warnings = locate_sentence(sentence, gazetteer, reference_xy, grid)
+        # 위치 없이 바로 이어진 진입 불가·위험 문장("길이 끊겼습니다")은 앞 이벤트의 설명이다. 이벤트를 늘리지 않는다
+        if (kind in (EventType.BLOCKED, EventType.HAZARD) and rule != "llm" and not location.value and events
+                and events[-1].type == kind and last_event_sentence == index - 1):
+            events[-1].note = f"{events[-1].note}. {sentence}" if events[-1].note else sentence
+            last_event_sentence = index
+            continue
         warnings += location_warnings
         if (rule == "not_found" and not location.value and not events
                 and any((r := classify(s)) is not None and r[0] == EventType.SEARCHED for s in sentences[index + 1:])):
@@ -271,6 +278,7 @@ def extract_report(text: str, report_id: str, reporter: str = "",
         events.append(FieldEvent(
             event_id=f"{report_id}-{len(events)}", type=kind, location=location,
             confidence=find_confidence(sentence), note=note, status=Status.PENDING))
+        last_event_sentence = index
 
     if not events:
         warnings.append("이벤트를 만들지 못했습니다. 기록만 남기고 지도는 바꾸지 않습니다")

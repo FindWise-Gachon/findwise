@@ -1,0 +1,239 @@
+{
+ "schema_version": 1,
+ "set_role": "dev",
+ "description": "무전 시험지(개발용 STT 측정 + 보충 문장). 2026-12-07 개인 Vercel /api/transcribe로 측정한 녹음 n01~n10의 변환 결과(y001~y010)와 '위치 없이 바로 이어진 진입 불가·위험 문장' 사례(y011~y014)를 모았다. 이미 결과를 본 문장이므로 최종 평가에는 쓰지 않는다. 정답은 작성자가 정한 초안이므로 팀이 검토·보완한다. y004는 STT가 지명을 잘못 인식한 사례로 규칙이 읽지 못하는 알려진 한계다.",
+ "label_guide": "radio-test-set-dev-ext.json과 같다. expected = 지휘관이 승인 화면에서 보고 싶은 이벤트 목록(없으면 []). location은 문장 속 위치 표현 그대로(없으면 \"\").",
+ "cases": [
+  {
+   "id": "y001",
+   "tags": [
+    "stt",
+    "searched",
+    "noise"
+   ],
+   "text": "서쪽 계곡 사면 수색 완료했습니다. 특이 사항 없습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "서쪽 계곡",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n01(바람)"
+  },
+  {
+   "id": "y002",
+   "tags": [
+    "stt",
+    "searched",
+    "number"
+   ],
+   "text": "두 번째 갈림길에서 북쪽 150 m 수색 완료했습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "두 번째 갈림길에서 북쪽 150 m",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n02(걸으며)"
+  },
+  {
+   "id": "y003",
+   "tags": [
+    "stt",
+    "hazard",
+    "noise"
+   ],
+   "text": "동쪽 임도에 낙석 위험이 있습니다.",
+   "expected": [
+    {
+     "type": "위험 요소",
+     "location": "동쪽 임도",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n03(옆 대화)"
+  },
+  {
+   "id": "y004",
+   "tags": [
+    "stt",
+    "clue",
+    "stt_error"
+   ],
+   "text": "하프도마르 계곡에서 파란색 배낭을 발견했습니다.",
+   "expected": [
+    {
+     "type": "흔적 발견",
+     "location": "하프도마르 계곡",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n04(TV·음악). '하프돔'이 '하프도마르'로 인식된 사례. 규칙은 위치를 못 읽는다(알려진 한계)"
+  },
+  {
+   "id": "y005",
+   "tags": [
+    "stt",
+    "searched",
+    "noise"
+   ],
+   "text": "남쪽 능선 대충 훑어봤습니다. 흔적 없습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "남쪽 능선",
+     "confidence": "대충"
+    }
+   ],
+   "note": "녹음 n05(빠르게)"
+  },
+  {
+   "id": "y006",
+   "tags": [
+    "stt",
+    "blocked",
+    "continuation"
+   ],
+   "text": "북쪽 등산로 진입 불가입니다. 길이 끊겼습니다.",
+   "expected": [
+    {
+     "type": "진입 불가",
+     "location": "북쪽 등산로",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n06(작은 소리). 보충 문장이 이벤트를 하나 더 만들던 사례"
+  },
+  {
+   "id": "y007",
+   "tags": [
+    "stt",
+    "searched",
+    "stutter"
+   ],
+   "text": "저, 서쪽 사면 수색 완- 완료했습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "서쪽 사면",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n07(더듬기)"
+  },
+  {
+   "id": "y008",
+   "tags": [
+    "stt",
+    "searched",
+    "number",
+    "other_speaker"
+   ],
+   "text": "좀 따라오셔야 합니다. 어떤 절차요? 두 번째 갈림길에서 동쪽 200 m 수색 완료했습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "두 번째 갈림길에서 동쪽 200 m",
+     "confidence": "보통"
+    }
+   ],
+   "note": "녹음 n08(다른 화자). '이백 미터'가 '200 m'로 변환됨"
+  },
+  {
+   "id": "y009",
+   "tags": [
+    "stt",
+    "negation",
+    "log_only"
+   ],
+   "text": "수색 완료가 아니고 아직 진행 중입니다. 동쪽 주차장 근처입니다.",
+   "expected": [],
+   "note": "녹음 n09(부정)"
+  },
+  {
+   "id": "y010",
+   "tags": [
+    "stt",
+    "retraction",
+    "log_only"
+   ],
+   "text": "방금 보고는 취소합니다. 다시 보고하겠습니다.",
+   "expected": [],
+   "note": "녹음 n10(취소)"
+  },
+  {
+   "id": "y011",
+   "tags": [
+    "continuation",
+    "blocked"
+   ],
+   "text": "동쪽 임도 진입 불가입니다. 길이 막혔습니다.",
+   "expected": [
+    {
+     "type": "진입 불가",
+     "location": "동쪽 임도",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "y012",
+   "tags": [
+    "continuation",
+    "hazard"
+   ],
+   "text": "서쪽 능선에 낙석 위험이 있습니다. 붕괴 위험도 있습니다.",
+   "expected": [
+    {
+     "type": "위험 요소",
+     "location": "서쪽 능선",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "y013",
+   "tags": [
+    "continuation",
+    "blocked",
+    "separate"
+   ],
+   "text": "북쪽 임도 진입 불가입니다. 서쪽 능선도 진입 불가입니다.",
+   "expected": [
+    {
+     "type": "진입 불가",
+     "location": "북쪽 임도",
+     "confidence": "보통"
+    },
+    {
+     "type": "진입 불가",
+     "location": "서쪽 능선",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "y014",
+   "tags": [
+    "continuation",
+    "clue",
+    "separate"
+   ],
+   "text": "동쪽 계곡에서 배낭을 발견했습니다. 장갑도 발견했습니다.",
+   "expected": [
+    {
+     "type": "흔적 발견",
+     "location": "동쪽 계곡",
+     "confidence": "보통"
+    },
+    {
+     "type": "흔적 발견",
+     "location": "",
+     "confidence": "보통"
+    }
+   ]
+  }
+ ]
+}
