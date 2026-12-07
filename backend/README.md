@@ -293,12 +293,13 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 
 - 사전은 JSON이며 항목마다 `name`, `aliases`(선택), 좌표(`x`, `y` 또는 `lon`, `lat`), `radius_m`(선택)을 적습니다. `lon`, `lat`는 격자 `crs`가 있을 때 변환합니다. 이름은 공백을 무시하고 비교하며, 겹치는 이름이나 격자 밖 좌표는 읽을 때 오류입니다. 우리말 서수(첫·두·세…열 번째)는 "1번째"처럼 숫자 형태로 통일해 비교하므로 "두 번째 갈림길"과 "2번째 갈림길"은 같은 지명입니다(Soniox가 숫자로 적는 경우 대응). "12번째" 안의 "2번째"처럼 더 큰 숫자의 일부는 지명으로 보지 않습니다.
 - 한 문장에 지명이 둘 이상이면 추측하지 않고 경고만 돌려줍니다.
-- 상대 위치는 기준 좌표가 없으면 계산하지 않습니다. 기준을 말하지 않은 표현("북쪽 200m")은 보고 대원 위치로 가정한다는 경고를 붙입니다. 거리가 0 이하이거나 5 km를 넘으면 반영하지 않습니다. 숫자는 아라비아 숫자만 읽습니다. "100m", "100 m", "100미터"는 같은 거리로 읽지만 "백 미터"처럼 한글로 쓴 숫자는 읽지 못합니다. Soniox 변환 결과는 "200 m", "1.5 km"처럼 숫자와 단위 사이가 띄어져 나오는데 그대로 읽습니다. 소수점이 있는 거리도 한 문장으로 처리합니다.
+- 상대 위치는 기준 좌표가 없으면 계산하지 않습니다. 기준을 말하지 않은 표현("북쪽 200m")은 보고 대원 위치로 가정한다는 경고를 붙입니다. 거리가 0 이하이거나 5 km를 넘으면 반영하지 않습니다. 숫자는 아라비아 숫자만 읽습니다. "100m", "100 m", "100미터"는 같은 거리로 읽지만 "백 미터"처럼 한글로 쓴 숫자는 읽지 못합니다. Soniox 변환 결과는 "200 m", "1.5 km"처럼 숫자와 단위 사이가 띄어져 나오는데 그대로 읽습니다. 소수점이 있는 거리도 한 문장으로 처리합니다. 다만 Soniox가 "이백 미터"를 "200 m"로 바꿔 적은 것을 녹음 1건에서 확인해, 변환을 거친 문장에서는 한글 숫자가 문제되지 않았습니다.
 - `extract_report`는 사전 지명 뒤에 "에서/부터/기준"이 붙은 상대 위치("두 번째 갈림길에서 북쪽 200m")를 그 지명의 좌표에서 계산합니다. 조사 없이 지명과 함께 나온 상대 위치("동쪽 계곡 근처 북쪽 200m")나 지명이 둘 이상인 경우는 기준이 불분명해 계산하지 않고 경고합니다. 이때 위치에는 지명만 남고 좌표·반경은 없으며, 승인해도 "위치 불명"으로 기록되고 지도는 바뀌지 않습니다.
 - `data/samples/radio-gazetteer-example.json`의 좌표는 임의 값이며 실제 지명의 위치가 아닙니다.
 - `data/samples/radio-gazetteer-bukhansan.json`은 북한산 개발용 지명 19곳(lon/lat, 격자 crs EPSG:5179 필요, 확인일 2026-12-05)입니다. 지도 핀을 기준으로 만든 시연용이며 공식 지명 좌표가 아닙니다. 사건이 정해지면 근처 지명을 추가합니다.
 - 명령줄: `PYTHONPATH=backend python -m app.radio.locate "여기서 북쪽 200m" --reference 270000 4182000`
 - "취소", "정정", "잘못 말씀" 같은 철회·정정 문장은 이벤트를 만들지 않습니다(보고 상태 "기록만"). 어느 이벤트를 어떻게 고치는지 알 수 없으므로 지휘관이 이전 이벤트를 거절한 뒤 다시 보고하게 합니다. 이미 승인된 이벤트는 되돌릴 수 없습니다.
+- "A가 아니라 B", "A는 아니고 B"는 A를 부정된 내용으로 보고 B만 읽습니다(예: "수색 완료가 아니고 아직 진행 중"은 이벤트 없음). "뿐만 아니라"는 추가이므로 부정으로 보지 않습니다. "낙석을 치워서 위험이 해소됐습니다"처럼 이미 해소된 위험은 기록만 합니다. "수색 완... 완료"처럼 끊긴 말은 이어 읽고 "음..." 같은 군말은 뺍니다(원문은 그대로 보관). 위치 없이 먼저 나온 "발견하지 못했습니다"는 뒤의 수색 완료 이벤트 메모("흔적 없음")로 붙입니다. 위치 없이 바로 이어진 진입 불가·위험 요소 문장("길이 끊겼습니다")은 앞 이벤트의 메모로 붙이고 새 이벤트를 만들지 않습니다. 이벤트는 문장마다 만들므로 한 문장에 두 유형이 함께 있으면 하나만 읽습니다.
 
 ### 격자 규약
 
@@ -308,11 +309,11 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 
 ### 평가
 
-`PYTHONPATH=backend python -m app.radio.evaluate data/samples/radio-test-set.json`로 추출 정확도를 계산합니다. 시험지는 합성 문장 초안이며 팀 검토 전입니다. 녹음 20문장 기준 글자 오류율 1.2%는 조용한 환경의 한 사람 녹음이며, 현장 성능의 증거가 아닙니다.
+`PYTHONPATH=backend python -m app.radio.evaluate data/samples/radio-test-set.json`로 추출 정확도를 계산합니다. 시험지는 합성 문장 초안이며 팀 검토 전입니다. 녹음 20문장 기준 글자 오류율 1.2%는 조용한 환경의 한 사람 녹음이며, 현장 성능의 증거가 아닙니다. 잡음·다른 화자·말투 녹음 10개와 65초 이상 긴 녹음 1개는 모두 변환에 성공했고(2026-12-07, 개인 배포), 오디오 SHA-256을 기록했습니다. 알려진 오류는 TV·음악 배경에서 "하프돔"이 "하프도마르"로 인식된 것입니다.
 
 시험지의 고유 지명 문항은 `--gazetteer`로 구역명 사전을 주면 위치 확정까지 포함해 잽니다(`--grid`, `--reference`도 받습니다). 사전 없이는 틀립니다. 예시 사전에는 시험지의 지명이 들어 있어 메커니즘 확인용이며, 정확도 평가에는 쓰지 마세요.
 
-시험지는 세 종류입니다: 개발용(`radio-test-set.json` 30문항, `radio-test-set-dev-ext.json` 30문항)과 최종용(`radio-test-set-final.json` 40문항). 개발용은 규칙·프롬프트를 고치며 자유롭게 쓰고, 최종용은 확정 뒤 한 번만 재며 고칠 때 문장을 보고 고치지 않습니다. 자세한 내용은 `data/samples/README.md`를 참고하세요.
+시험지는 다섯 종류입니다: 개발용(`radio-test-set.json` 30문항, `radio-test-set-dev-ext.json` 30문항, `radio-test-set-dev-rules.json` 17문항, `radio-test-set-dev-stt.json` 14문항)과 최종용(`radio-test-set-final.json` 40문항). 개발용은 규칙·프롬프트를 고치며 자유롭게 쓰고, 최종용은 확정 뒤 한 번만 재며 고칠 때 문장을 보고 고치지 않습니다. 자세한 내용은 `data/samples/README.md`를 참고하세요.
 
 규칙과 AI 보조를 함께 비교합니다(`OPENAI_API_KEY`가 있으면 AI도 잰다. 시험지 문장이 OpenAI로 전송된다).
 
@@ -346,7 +347,7 @@ PYTHONPATH=backend python -m app.radio.simulate --grid data/processed/grid.json 
 - `SONIOX_API_KEY`는 Vercel 환경 변수로만 설정합니다. 없으면 `/api/transcribe`는 503입니다.
 - 변환 응답에 오디오 SHA-256이 들어 있어 어떤 녹음에서 나온 글인지 대조할 수 있습니다.
 - AI 보조 해석은 규칙으로 읽지 못한 문장에만 쓰고, 결과는 항상 승인 대기입니다. `OPENAI_API_KEY`가 있으면 켜지고 없으면 꺼집니다. `FINDWISE_LLM_MODEL`로 모델을 바꾸고(기본 `gpt-4o-mini`) `FINDWISE_LLM=off`로 키가 있어도 끌 수 있습니다. 켜면 규칙이 못 읽은 문장이 OpenAI로 전송됩니다.
-- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`, `test_radio_ambiguity.py`, `test_radio_clue_existing.py`, `test_radio_locate_numbers.py`, `test_radio_compare.py`, `test_radio_gazetteer_bukhansan.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
+- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`, `test_radio_ambiguity.py`, `test_radio_rules2.py`, `test_radio_rules3.py`, `test_radio_clue_existing.py`, `test_radio_locate_numbers.py`, `test_radio_compare.py`, `test_radio_gazetteer_bukhansan.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
 - 배포 설정: 함수가 `backend/`를 함께 쓰므로 Vercel 프로젝트의 Root Directory는 저장소 루트(비움), Framework Preset은 Other로 둡니다. 루트 `vercel.json`이 빌드 명령(`frontend/`), 출력 폴더, `backend/` 포함, 최대 실행 시간을 지정합니다. 함수 의존성은 루트 `requirements.txt`가 따르며 함수가 쓰는 `numpy`만 직접 적습니다. Vercel이 `-r backend/requirements.txt`를 읽지 못하고, 지도용 패키지(rasterio 등)는 함수 용량을 키우므로 넣지 않습니다. 개발·테스트용 전체 목록은 `backend/requirements.txt`입니다.
 - 프리뷰 배포에 Vercel Authentication(배포 보호)이 켜져 있으면 외부 요청이 로그인 화면(302)으로 이동합니다. 환경 변수를 바꾸면 새 배포가 필요합니다. 옛 배포의 Redeploy는 옛 커밋을 다시 빌드하므로 새 커밋을 푸시해 배포합니다.
 
