@@ -112,7 +112,7 @@ Field reports also accepts human-approved **No access** records. They mark the r
 
 Approval details and adjusted cells are displayed together only after the browser storage transaction completes. Duplicate reports and stale updates from another tab stop the approval and require a fresh review. Recovery rejects duplicate records, missing or repeated sequence numbers, and changed cell support instead of applying an inconsistent snapshot. Backend radio history also commits review and map entries together and permits retry after a failed save. Browser records and backend radio history remain separate stores without automatic synchronization.
 
-Field reports can also be extracted from Korean radio text and approved through serverless functions (`/api/radio`, `/api/transcribe`). Speech transcription needs the `SONIOX_API_KEY` environment variable. The interface connection is still in progress. Relative positions without a clear anchor and retraction or correction sentences do not produce fixed coordinates or events. A clue update changes only cells that already carry probability (the ABM cell list). Place matching treats "두 번째" and "2번째" as the same. Negation ("not A but B"), already-resolved hazards and broken speech are handled by the rules.
+Field reports can also be extracted from Korean radio text and approved through serverless functions (`/api/radio`, `/api/transcribe`). Speech transcription needs the `SONIOX_API_KEY` environment variable. The interface connection is still in progress. Relative positions without a clear anchor and retraction or correction sentences do not produce fixed coordinates or events. A clue update changes only cells that already carry probability (the ABM cell list). Place matching treats "두 번째" and "2번째" as the same. Negation ("not A but B"), already-resolved hazards and broken speech are handled by the rules. The extract response lists each event's missing fields (`missing`: location, radius), and a search radius above 3,000 m is rejected.
 
 An optional AI-assisted interpretation for sentences the rules cannot read turns on when `OPENAI_API_KEY` is set; its results always wait for human approval.
 
@@ -127,6 +127,8 @@ Yosemite start–find location pairs may be used after validating usage terms an
 Region and grid settings live in `frontend/src/map/regions.ts`. The Bukhansan team demo uses a 10 m grid and prepared trails, waterways, and elevation/slope display images. Place the supplied `trails.geojson`, `waterways.geojson`, `elevation.png`, and `slope.png` in `data/raw/bukhansan-demo/`. ABM modes that use numerical elevation or slope require a separate Bukhansan DEM aligned to this grid at `data/processed/bukhansan-terrain.npz`. Computational cell size and source elevation resolution are separate. Contours are a display layer. Terrain analysis uses numerical elevation data. Keep evaluation targets, including find locations, out of prediction inputs and search extent selection.
 
 Keep raw data, processed results, caches, evaluation data, and secrets out of Git. Keep public synthetic examples in `data/samples/` and record provenance and usage conditions in `data/catalog/`. Code licensing will be agreed by the team.
+
+A case-evaluation tool (`backend/app/radio/case_eval.py`) applies reports in order on top of a model result and measures distance to the find point; its rules are fixed before running and input file SHA-256 hashes are recorded. Results are recorded separately once the data arrive.
 
 ## Documentation
 

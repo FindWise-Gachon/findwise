@@ -201,6 +201,7 @@ python -m unittest discover -s backend/tests -p "test_osm_grid.py" -v
 | `app/radio/extract.py` | 무전 텍스트에서 보고 유형·위치 표현·확인 강도를 추출 (규칙 기반, 승인 대기로 생성) |
 | `app/radio/evaluate.py` | 무전 시험지(`data/samples/radio-test-set.json`)로 추출 정확도를 계산 (유형별 F1, 위치·강도 정확도) |
 | `app/radio/compare.py` | 규칙 vs 규칙+AI 보조 비교(정확도, AI 호출·오류·지연, 잘못 확정한 좌표). 시험지·사전·프롬프트의 SHA-256 기록 |
+| `app/radio/case_eval.py` | 사례 평가: 모델 결과에 보고를 순서대로 반영해 발견점 거리·반경 내 질량 계산. 입력 SHA-256 기록·검증 |
 | `app/radio/locate.py` | 위치 표현을 좌표로 변환 (구역명 사전 조회, "여기서 북쪽 200m" 같은 상대 위치 계산) |
 | `app/radio/simulate.py` | 무전 반영 전후 비교 실험 (합성 시나리오) |
 | `app/radio/review.py` | 지휘관 승인·수정 후 승인·거절 상태 전이 |
@@ -321,6 +322,14 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-dev-ext.json --gazetteer data/samples/radio-gazetteer-example.json
 ```
 
+사례 평가(`case_eval`): 모델 결과 위에 보고를 순서대로 반영해 발견점 거리를 잽니다. `--order random --runs N`은 무작위 순서 기준선입니다. 결과가 나빠져도 시나리오를 바꾸지 않고 그대로 기록합니다. `<해시>`는 입력 파일의 SHA-256(`sha256sum`)으로 바꿉니다.
+
+```bash
+PYTHONPATH=backend python -m app.radio.case_eval --grid grid.json --timeline timeline.json \
+  --gazetteer gazetteer.json --find find.json --find-hour 20 --order greedy \
+  --sha256 grid=<해시> --sha256 timeline=<해시> --out result.json
+```
+
 #### 무전 반영 전후 비교 (합성 시나리오)
 
 ```bash
@@ -347,9 +356,12 @@ PYTHONPATH=backend python -m app.radio.simulate --grid data/processed/grid.json 
 - `SONIOX_API_KEY`는 Vercel 환경 변수로만 설정합니다. 없으면 `/api/transcribe`는 503입니다.
 - 변환 응답에 오디오 SHA-256이 들어 있어 어떤 녹음에서 나온 글인지 대조할 수 있습니다.
 - AI 보조 해석은 규칙으로 읽지 못한 문장에만 쓰고, 결과는 항상 승인 대기입니다. `OPENAI_API_KEY`가 있으면 켜지고 없으면 꺼집니다. `FINDWISE_LLM_MODEL`로 모델을 바꾸고(기본 `gpt-4o-mini`) `FINDWISE_LLM=off`로 키가 있어도 끌 수 있습니다. 켜면 규칙이 못 읽은 문장이 OpenAI로 전송됩니다.
-- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`, `test_radio_ambiguity.py`, `test_radio_rules2.py`, `test_radio_rules3.py`, `test_radio_clue_existing.py`, `test_radio_locate_numbers.py`, `test_radio_compare.py`, `test_radio_gazetteer_bukhansan.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
+- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`, `test_radio_ambiguity.py`, `test_radio_rules2.py`, `test_radio_rules3.py`, `test_radio_clue_existing.py`, `test_radio_locate_numbers.py`, `test_radio_compare.py`, `test_radio_gazetteer_bukhansan.py`, `test_radio_preview_ui.py`, `test_radio_case_eval.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
 - 배포 설정: 함수가 `backend/`를 함께 쓰므로 Vercel 프로젝트의 Root Directory는 저장소 루트(비움), Framework Preset은 Other로 둡니다. 루트 `vercel.json`이 빌드 명령(`frontend/`), 출력 폴더, `backend/` 포함, 최대 실행 시간을 지정합니다. 함수 의존성은 루트 `requirements.txt`가 따르며 함수가 쓰는 `numpy`만 직접 적습니다. Vercel이 `-r backend/requirements.txt`를 읽지 못하고, 지도용 패키지(rasterio 등)는 함수 용량을 키우므로 넣지 않습니다. 개발·테스트용 전체 목록은 `backend/requirements.txt`입니다.
 - 프리뷰 배포에 Vercel Authentication(배포 보호)이 켜져 있으면 외부 요청이 로그인 화면(302)으로 이동합니다. 환경 변수를 바꾸면 새 배포가 필요합니다. 옛 배포의 Redeploy는 옛 커밋을 다시 빌드하므로 새 커밋을 푸시해 배포합니다.
+- `/api/radio extract` 응답은 이벤트마다 `missing`(`location`, `radius_m`)을 포함합니다. 위치를 못 구했거나 수색 완료인데 반경이 없을 때 채워지며, 화면은 이 값으로 입력 칸을 띄웁니다.
+- 수색 반경은 0 초과 3,000 m 이하입니다. 넘으면 `radius_m은 3000 m 이하여야 합니다`(수정 시) 또는 `반경은 0보다 크고 3000 m 이하여야 합니다.`로 거절합니다.
+- 확인 강도는 수색 완료에만 작용합니다(대충 30% · 보통 50% · 꼼꼼히 80%). 흔적 발견과 진입 불가·위험 요소에는 쓰이지 않습니다.
 
 ### 음성 변환 확인 (`soniox_probe.py`)
 
