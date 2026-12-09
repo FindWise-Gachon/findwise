@@ -29,7 +29,7 @@ from .radio.history import event_from_dict, event_to_dict
 from .radio.llm_assist import make_fallback
 from .radio.llm_client import from_env as llm_from_env
 from .radio.locate import Gazetteer
-from .radio.review import review_event
+from .radio.review import MAX_RADIUS_M, review_event
 from .radio.schema import APPLICABLE_STATUS, EventType, Status
 from .radio.update_map import ClueParams, GridSpec, apply_event, new_state
 
@@ -67,6 +67,18 @@ def _gazetteer(data, grid):
     return Gazetteer.from_dict(raw, grid)
 
 
+def missing_fields(event) -> list:
+    """승인하려면 사람이 채워야 하는 항목. 화면이 승인 버튼을 막고 필수 표시를 하는 근거다.
+    수색 완료는 위치와 반경, 흔적 발견은 위치가 있어야 지도에 반영된다. 나머지 유형은 없어도 처리할 수 있다."""
+    if event.type not in (EventType.SEARCHED, EventType.CLUE):
+        return []
+    if not event.location.resolved:
+        return ["location"]
+    if event.type == EventType.SEARCHED and not event.location.radius_m:
+        return ["radius_m"]
+    return []
+
+
 def _extract(grid, data, llm_client=None):
     text = _text(data, "text", required=True, limit=MAX_TEXT)
     report_id = _text(data, "report_id", required=True, limit=64)
@@ -75,7 +87,11 @@ def _extract(grid, data, llm_client=None):
                             gazetteer=_gazetteer(data, grid), reference_xy=reference, grid=grid,
                             fallback=make_fallback(llm_client) if llm_client is not None else None)
     report = result.report
-    return {"report": report.to_dict(), "warnings": list(result.warnings),
+    payload = report.to_dict()
+    missing = {e.event_id: missing_fields(e) for e in report.events}
+    for item in payload["events"]:
+        item["missing"] = missing.get(item["event_id"], [])
+    return {"report": payload, "warnings": list(result.warnings),
             "pending": [e.event_id for e in report.events if e.status == Status.PENDING]}
 
 
@@ -107,6 +123,8 @@ def _review(grid, data):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or
                                   not math.isfinite(value)):
             raise ValueError("이벤트 위치 값을 확인해 주세요.")
+    if location.radius_m is not None and not 0 < location.radius_m <= MAX_RADIUS_M:
+        raise ValueError(f"반경은 0보다 크고 {MAX_RADIUS_M:.0f} m 이하여야 합니다.")
     applied_ids = data.get("applied_ids", [])
     if (not isinstance(applied_ids, list) or len(applied_ids) > 1000 or
             any(not isinstance(v, str) or len(v) > 64 for v in applied_ids)):
