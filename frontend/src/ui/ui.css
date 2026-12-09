@@ -1,0 +1,913 @@
+/*
+ * FindWise 기본 컴포넌트 스타일 (2단계).
+ * 기준: Figma 파일 5TU6psYZWomvDWBKPdjzqZ, Components 페이지.
+ * 색·간격·모서리·글자·그림자는 tokens.css 의 --fw-* 변수만 쓴다.
+ * 토큰에 없는 치수(26, 10, 6)는 토큰을 더해서 만든다.
+ */
+
+/* ── Button (27:272) ─────────────────────────────────────────── */
+.fw-button {
+  --fw-button-bg: transparent;
+  --fw-button-bg-hover: var(--fw-bg-hover);
+  --fw-button-border: transparent;
+  --fw-button-border-hover: var(--fw-button-border);
+  --fw-button-fg: var(--fw-fg-default);
+  --fw-button-fg-hover: var(--fw-button-fg);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fw-space-sm);
+  height: var(--fw-layout-control-height-md);
+  /* Figma의 테두리는 안쪽 선이라 자리를 차지하지 않는다. 테두리 두께만큼 여백에서 뺀다. */
+  padding: 0 calc(var(--fw-space-lg) - 1px);
+  border: 1px solid var(--fw-button-border);
+  border-radius: var(--fw-radius-sm);
+  background: var(--fw-button-bg);
+  color: var(--fw-button-fg);
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 120ms ease-out;
+}
+.fw-button > svg {
+  flex-shrink: 0;
+}
+.fw-button:hover:not(:disabled) {
+  background: var(--fw-button-bg-hover);
+  border-color: var(--fw-button-border-hover);
+  color: var(--fw-button-fg-hover);
+  filter: none;
+}
+.fw-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.fw-button:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: 0;
+}
+.fw-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fw-button--sm {
+  gap: var(--fw-space-xs);
+  height: var(--fw-layout-control-height-sm);
+  padding: 0 calc(var(--fw-space-md) - 1px);
+}
+.fw-button--xs {
+  gap: var(--fw-space-xs);
+  height: calc(var(--fw-space-2xl) + var(--fw-space-2xs));
+  padding: 0 calc(var(--fw-space-sm) + var(--fw-space-2xs) - 1px) 0 calc(var(--fw-space-sm) - 1px);
+}
+
+.fw-button--primary {
+  --fw-button-bg: var(--fw-action-primary);
+  --fw-button-bg-hover: var(--fw-action-primary-hover);
+  --fw-button-fg: var(--fw-fg-on-primary);
+}
+.fw-button--secondary {
+  --fw-button-bg: var(--fw-bg-panel);
+  --fw-button-border: var(--fw-border-default);
+  --fw-button-border-hover: var(--fw-border-strong);
+}
+.fw-button--ghost {
+  --fw-button-fg: var(--fw-fg-muted);
+  --fw-button-fg-hover: var(--fw-fg-default);
+}
+.fw-button--danger {
+  --fw-button-bg: var(--fw-bg-panel);
+  --fw-button-bg-hover: var(--fw-status-danger-bg);
+  --fw-button-border: var(--fw-status-danger-border);
+  --fw-button-fg: var(--fw-status-danger-fg);
+}
+
+/* ── Icon button (27:384) ────────────────────────────────────── */
+.fw-icon-button {
+  --fw-icon-button-bg: transparent;
+  --fw-icon-button-border: transparent;
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--fw-layout-control-height-md);
+  height: var(--fw-layout-control-height-md);
+  padding: 0;
+  border: 1px solid var(--fw-icon-button-border);
+  border-radius: var(--fw-radius-sm);
+  background: var(--fw-icon-button-bg);
+  color: var(--fw-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 120ms ease-out;
+}
+.fw-icon-button--sm {
+  width: var(--fw-layout-control-height-sm);
+  height: var(--fw-layout-control-height-sm);
+}
+.fw-icon-button--outline {
+  --fw-icon-button-bg: var(--fw-bg-panel);
+  --fw-icon-button-border: var(--fw-border-default);
+}
+.fw-icon-button--map {
+  --fw-icon-button-bg: var(--fw-bg-overlay);
+  --fw-icon-button-border: var(--fw-border-subtle);
+  box-shadow: var(--fw-elevation-float);
+}
+.fw-icon-button:hover:not(:disabled) {
+  background: var(--fw-bg-hover);
+  color: var(--fw-fg-default);
+  filter: none;
+}
+/* 선택은 연파랑 면과 파란 아이콘만. 테두리는 없다. */
+.fw-icon-button[aria-pressed='true'],
+.fw-icon-button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--fw-accent-subtle);
+  border-color: transparent;
+  color: var(--fw-accent-fg);
+}
+.fw-icon-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.fw-icon-button:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: 0;
+}
+.fw-icon-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+/* 지도 위 컨트롤: 겉모양은 32·40 그대로, 터치 영역만 44 이상으로 넓힌다. */
+@media (pointer: coarse) {
+  .fw-icon-button--map::after {
+    content: '';
+    position: absolute;
+    inset: calc(var(--fw-space-2xs) * -1 - 1px);
+  }
+  .fw-icon-button--map.fw-icon-button--sm::after {
+    inset: calc((var(--fw-space-xs) + var(--fw-space-2xs)) * -1 - 1px);
+  }
+}
+
+/* ── Badge (27:403): 점 + 글자. 면과 테두리는 없다. ───────────── */
+.fw-badge {
+  --fw-badge-dot: var(--fw-fg-subtle);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fw-space-xs);
+  padding: var(--fw-space-2xs) 0;
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+  white-space: nowrap;
+}
+.fw-badge__dot {
+  flex-shrink: 0;
+  width: calc(var(--fw-space-xs) + var(--fw-space-2xs));
+  height: calc(var(--fw-space-xs) + var(--fw-space-2xs));
+  border-radius: var(--fw-radius-full);
+  background: var(--fw-badge-dot);
+}
+.fw-badge--accent {
+  --fw-badge-dot: var(--fw-accent-fg);
+}
+.fw-badge--success {
+  --fw-badge-dot: var(--fw-status-success-fg);
+}
+.fw-badge--warning {
+  --fw-badge-dot: var(--fw-status-warning-solid);
+  color: var(--fw-status-warning-fg);
+}
+.fw-badge--danger {
+  --fw-badge-dot: var(--fw-status-danger-fg);
+  color: var(--fw-status-danger-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-button,
+  .fw-icon-button {
+    transition: none;
+  }
+  .fw-button:active:not(:disabled),
+  .fw-icon-button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ── 입력 묶음: 라벨 – 컨트롤 – 도움말 (Text field 28:113) ───── */
+.fw-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fw-space-xs);
+  min-width: 0;
+}
+.fw-field__label {
+  align-self: flex-start;
+  color: var(--fw-fg-default);
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+}
+.fw-field__control {
+  display: flex;
+  align-items: center;
+  gap: var(--fw-space-sm);
+  height: var(--fw-layout-control-height-md);
+  padding: 0 calc(var(--fw-space-md) - 1px);
+  border: 1px solid var(--fw-border-default);
+  border-radius: var(--fw-radius-sm);
+  background: var(--fw-bg-panel);
+  color: var(--fw-fg-muted);
+  transition: border-color 120ms ease-out;
+}
+.fw-field__control > svg {
+  flex-shrink: 0;
+}
+.fw-field__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fw-fg-default);
+  font: var(--fw-text-body);
+  letter-spacing: var(--fw-text-body-tracking);
+  /* 좌표·시각은 자릿수가 흔들리지 않게 고정폭 숫자 */
+  font-variant-numeric: tabular-nums;
+}
+.fw-field__input::placeholder {
+  color: var(--fw-fg-subtle);
+}
+/* 브라우저가 입력칸에 덧붙이는 것(숫자 화살표, 검색 지우기, 날짜·시각 선택 아이콘, 자동 완성 배경)을 없앤다. */
+.fw-field__input,
+.fw-field__input[type='number'] {
+  appearance: textfield;
+}
+.fw-field__input::-webkit-inner-spin-button,
+.fw-field__input::-webkit-outer-spin-button,
+.fw-field__input::-webkit-search-cancel-button,
+.fw-field__input::-webkit-search-decoration {
+  appearance: none;
+  margin: 0;
+}
+.fw-field__input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.fw-field__input:autofill {
+  box-shadow: 0 0 0 100vmax var(--fw-bg-panel) inset;
+  -webkit-text-fill-color: var(--fw-fg-default);
+}
+.fw-field__input:focus-visible {
+  outline: none;
+}
+.fw-field__control:has(.fw-field__input:focus-visible) {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: 0;
+}
+.fw-field__note {
+  margin: 0;
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+/* 오류는 테두리 색만이 아니라 도움말 글자로도 알린다. */
+.fw-field--error .fw-field__control {
+  border-color: var(--fw-status-danger-solid);
+}
+.fw-field--error .fw-field__note {
+  color: var(--fw-status-danger-fg);
+}
+.fw-field:has(:disabled) :is(.fw-field__label, .fw-field__note) {
+  color: var(--fw-fg-subtle);
+}
+.fw-field:has(:disabled) .fw-field__control {
+  border-color: var(--fw-border-subtle);
+  background: var(--fw-bg-subtle);
+  color: var(--fw-fg-subtle);
+}
+.fw-field__input:disabled {
+  color: var(--fw-fg-subtle);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* ── Select (28:132) + Select menu (153:5557) + Select option (153:5556) ──
+   직접 그린 목록(listbox). 브라우저 기본 select 를 쓰지 않는다. */
+.fw-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.fw-select__trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--fw-space-sm);
+  min-width: 0;
+  height: var(--fw-layout-control-height-md);
+  padding: 0 calc(var(--fw-space-md) - 1px);
+  border: 1px solid var(--fw-border-default);
+  border-radius: var(--fw-radius-sm);
+  background: var(--fw-bg-panel);
+  color: var(--fw-fg-default);
+  font: var(--fw-text-body);
+  letter-spacing: var(--fw-text-body-tracking);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.fw-select__trigger > svg {
+  flex-shrink: 0;
+  color: var(--fw-fg-muted);
+}
+.fw-select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-select__value--placeholder {
+  color: var(--fw-fg-subtle);
+}
+.fw-select__trigger:hover:not(:disabled) {
+  border-color: var(--fw-border-strong);
+  background: var(--fw-bg-hover);
+  filter: none;
+}
+.fw-select__trigger:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: 0;
+}
+.fw-select__trigger:disabled {
+  border-color: var(--fw-border-subtle);
+  background: var(--fw-bg-subtle);
+  color: var(--fw-fg-subtle);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.fw-select__trigger:disabled > svg {
+  color: var(--fw-fg-subtle);
+}
+/* 위치(top·bottom·left·width)와 --fw-select-room(위나 아래에 남은 높이)은 열 때 코드가 넣는다. */
+.fw-select__menu {
+  --fw-select-option-height: calc(var(--fw-space-2xl) + var(--fw-space-md));
+
+  position: fixed;
+  inset: auto;
+  z-index: 1;
+  box-sizing: border-box;
+  max-height: min(
+    calc(var(--fw-select-room, 100vh) - var(--fw-space-md)),
+    calc(var(--fw-select-option-height) * 8 + var(--fw-space-sm) + 2px)
+  );
+  margin: var(--fw-space-xs) 0;
+  padding: var(--fw-space-xs);
+  overflow-y: auto;
+  border: 1px solid var(--fw-border-subtle);
+  border-radius: var(--fw-radius-md);
+  background: var(--fw-bg-overlay);
+  box-shadow: var(--fw-elevation-popover);
+  color: var(--fw-fg-default);
+  list-style: none;
+}
+.fw-select__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fw-space-sm);
+  height: var(--fw-select-option-height);
+  padding: 0 calc(var(--fw-space-sm) + var(--fw-space-2xs)) 0 var(--fw-space-md);
+  border-radius: var(--fw-radius-xs);
+  font: var(--fw-text-body);
+  letter-spacing: var(--fw-text-body-tracking);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fw-select__option > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fw-select__option > svg {
+  flex-shrink: 0;
+  color: var(--fw-action-primary);
+}
+/* 선택한 항목은 옅은 회색 면과 파란 체크 */
+.fw-select__option[aria-selected='true'] {
+  background: var(--fw-bg-panel);
+}
+.fw-select__option[data-active] {
+  background: var(--fw-bg-hover);
+}
+.fw-select__option[aria-disabled='true'] {
+  color: var(--fw-fg-subtle);
+  cursor: not-allowed;
+}
+
+/* ── Checkbox (28:162) · Switch (28:174) 공통 ────────────────── */
+.fw-checkbox,
+.fw-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fw-space-sm);
+  color: var(--fw-fg-default);
+  font: var(--fw-text-body);
+  letter-spacing: var(--fw-text-body-tracking);
+  cursor: pointer;
+}
+.fw-checkbox > input,
+.fw-switch > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.fw-checkbox:has(:disabled),
+.fw-switch:has(:disabled) {
+  color: var(--fw-fg-subtle);
+  cursor: not-allowed;
+}
+.fw-checkbox > input:disabled + .fw-checkbox__box,
+.fw-switch > input:disabled + .fw-switch__track {
+  opacity: 0.4;
+}
+.fw-checkbox > input:focus-visible + .fw-checkbox__box,
+.fw-switch > input:focus-visible + .fw-switch__track {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: 0;
+}
+
+.fw-checkbox__box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: calc(var(--fw-space-lg) + var(--fw-space-2xs));
+  height: calc(var(--fw-space-lg) + var(--fw-space-2xs));
+  border: 1px solid var(--fw-border-strong);
+  border-radius: var(--fw-radius-xs);
+  background: var(--fw-bg-panel);
+  color: var(--fw-fg-on-accent);
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.fw-checkbox__box > svg,
+.fw-checkbox__bar {
+  display: none;
+  flex-shrink: 0;
+}
+.fw-checkbox__bar {
+  width: calc(var(--fw-space-sm) + var(--fw-space-2xs));
+  height: var(--fw-space-2xs);
+  border-radius: var(--fw-radius-full);
+  background: currentColor;
+}
+.fw-checkbox > input:is(:checked, :indeterminate) + .fw-checkbox__box {
+  border-color: transparent;
+  background: var(--fw-action-primary);
+}
+.fw-checkbox > input:checked:not(:indeterminate) + .fw-checkbox__box > svg {
+  display: block;
+}
+.fw-checkbox > input:indeterminate + .fw-checkbox__box > .fw-checkbox__bar {
+  display: block;
+}
+.fw-checkbox:hover > input:not(:disabled, :checked, :indeterminate) + .fw-checkbox__box {
+  background: var(--fw-bg-hover);
+}
+.fw-checkbox:hover > input:is(:checked, :indeterminate):not(:disabled) + .fw-checkbox__box {
+  background: var(--fw-action-primary-hover);
+}
+
+.fw-switch__track {
+  flex-shrink: 0;
+  width: calc(var(--fw-space-3xl) + var(--fw-space-xs));
+  height: var(--fw-space-xl);
+  padding: var(--fw-space-2xs);
+  border-radius: var(--fw-radius-full);
+  background: var(--fw-border-default);
+  transition: background-color 120ms ease-out;
+}
+.fw-switch__track::after {
+  content: '';
+  display: block;
+  width: var(--fw-space-lg);
+  height: var(--fw-space-lg);
+  border-radius: var(--fw-radius-full);
+  background: var(--fw-bg-panel);
+  transition: translate 120ms ease-out;
+}
+.fw-switch > input:checked + .fw-switch__track {
+  background: var(--fw-action-primary);
+}
+.fw-switch > input:checked + .fw-switch__track::after {
+  translate: var(--fw-space-lg) 0;
+}
+.fw-switch:hover > input:not(:disabled, :checked) + .fw-switch__track {
+  background: var(--fw-border-strong);
+}
+.fw-switch:hover > input:checked:not(:disabled) + .fw-switch__track {
+  background: var(--fw-action-primary-hover);
+}
+
+/* ── Segmented control (28:183) + item (28:182) ──────────────── */
+.fw-segmented {
+  display: inline-flex;
+  gap: var(--fw-space-2xs);
+  padding: calc(var(--fw-space-xs) - 1px);
+  border-radius: var(--fw-radius-md);
+  background: var(--fw-bg-hover);
+}
+.fw-segmented__item {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: calc(var(--fw-space-4xl) * 2);
+  cursor: pointer;
+}
+.fw-segmented__item > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.fw-segmented__item > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: var(--fw-layout-control-height-sm);
+  padding: 0 var(--fw-space-md);
+  border-radius: var(--fw-radius-sm);
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.fw-segmented__item:hover > input:not(:disabled) + span {
+  color: var(--fw-fg-default);
+}
+/* 선택된 칸만 면 + 그림자 */
+.fw-segmented__item > input:checked + span {
+  background: var(--fw-bg-panel);
+  box-shadow: var(--fw-elevation-float);
+  color: var(--fw-fg-default);
+}
+.fw-segmented__item > input:focus-visible + span {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: 0;
+}
+.fw-segmented:has(:disabled) {
+  opacity: 0.4;
+}
+.fw-segmented:has(:disabled) .fw-segmented__item {
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-field__control,
+  .fw-select__trigger,
+  .fw-checkbox__box,
+  .fw-switch__track,
+  .fw-switch__track::after,
+  .fw-segmented__item > span {
+    transition: none;
+  }
+}
+
+/* ── Callout (29:123): 모든 톤이 같은 면, 톤 색은 아이콘에만 ─── */
+.fw-callout {
+  --fw-callout-icon: var(--fw-status-info-fg);
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fw-space-sm);
+  padding: var(--fw-space-md);
+  border-radius: var(--fw-radius-md);
+  background: var(--fw-bg-subtle);
+}
+.fw-callout > svg {
+  flex-shrink: 0;
+  color: var(--fw-callout-icon);
+}
+.fw-callout--success {
+  --fw-callout-icon: var(--fw-status-success-fg);
+}
+.fw-callout--warning {
+  --fw-callout-icon: var(--fw-status-warning-fg);
+}
+.fw-callout--danger {
+  --fw-callout-icon: var(--fw-status-danger-fg);
+}
+.fw-callout__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--fw-space-2xs);
+  min-width: 0;
+}
+.fw-callout__title {
+  margin: 0;
+  color: var(--fw-fg-default);
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+}
+.fw-callout__body {
+  margin: 0;
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+
+/* ── Stale banner (29:127) ───────────────────────────────────── */
+.fw-stale-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--fw-space-sm);
+  padding: var(--fw-space-sm) var(--fw-space-md);
+  border-radius: var(--fw-radius-md);
+  background: var(--fw-bg-subtle);
+}
+.fw-stale-banner > svg {
+  flex-shrink: 0;
+  color: var(--fw-status-warning-fg);
+}
+.fw-stale-banner__message {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--fw-fg-default);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+
+/* ── Mode banner (32:459): 지도 위 안내 띠. 헤더와 같은 네이비 ── */
+.fw-mode-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fw-space-md);
+  max-width: 100%;
+  padding: var(--fw-space-sm) var(--fw-space-md);
+  border-radius: var(--fw-radius-md);
+  background: var(--fw-bg-header);
+  box-shadow: var(--fw-elevation-float);
+  color: var(--fw-fg-on-primary);
+}
+.fw-mode-banner > svg {
+  flex-shrink: 0;
+}
+.fw-mode-banner__message {
+  min-width: 0;
+  margin: 0;
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+}
+.fw-mode-banner__hint {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fw-fg-on-header-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+  white-space: nowrap;
+}
+button.fw-mode-banner__hint {
+  border-radius: var(--fw-radius-xs);
+  cursor: pointer;
+  transition: color 120ms ease-out;
+}
+button.fw-mode-banner__hint:hover {
+  color: var(--fw-fg-on-header);
+  filter: none;
+}
+button.fw-mode-banner__hint:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: var(--fw-space-2xs);
+}
+
+/* ── Confirm dialog (29:146): 네이티브 <dialog> ──────────────── */
+.fw-dialog {
+  flex-direction: column;
+  gap: var(--fw-space-lg);
+  width: calc(var(--fw-space-4xl) * 10);
+  max-width: calc(100vw - var(--fw-space-lg) * 2);
+  padding: var(--fw-space-2xl);
+  border: 1px solid var(--fw-border-subtle);
+  border-radius: var(--fw-radius-lg);
+  background: var(--fw-bg-panel);
+  box-shadow: var(--fw-elevation-popover);
+  color: var(--fw-fg-default);
+}
+.fw-dialog[open] {
+  display: flex;
+}
+.fw-dialog::backdrop {
+  background: color-mix(in srgb, var(--fw-bg-header) 40%, transparent);
+}
+.fw-dialog__title {
+  margin: 0;
+  font: var(--fw-text-title);
+  letter-spacing: var(--fw-text-title-tracking);
+}
+.fw-dialog__body {
+  margin: 0;
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-body);
+  letter-spacing: var(--fw-text-body-tracking);
+}
+.fw-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--fw-space-sm);
+}
+
+/* ── Tooltip (29:171) ────────────────────────────────────────── */
+.fw-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+.fw-tooltip__bubble {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--fw-space-sm);
+  padding: var(--fw-space-xs) var(--fw-space-sm);
+  border-radius: var(--fw-radius-sm);
+  background: var(--fw-bg-header);
+  color: var(--fw-fg-on-primary);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 120ms ease-out,
+    visibility 120ms;
+}
+.fw-tooltip__shortcut {
+  color: var(--fw-fg-on-header-muted);
+}
+.fw-tooltip--bottom > .fw-tooltip__bubble {
+  top: calc(100% + var(--fw-space-sm));
+  left: 50%;
+  translate: -50% 0;
+}
+.fw-tooltip--top > .fw-tooltip__bubble {
+  bottom: calc(100% + var(--fw-space-sm));
+  left: 50%;
+  translate: -50% 0;
+}
+.fw-tooltip--right > .fw-tooltip__bubble {
+  top: 50%;
+  left: calc(100% + var(--fw-space-sm));
+  translate: 0 -50%;
+}
+.fw-tooltip--left > .fw-tooltip__bubble {
+  top: 50%;
+  right: calc(100% + var(--fw-space-sm));
+  translate: 0 -50%;
+}
+.fw-tooltip:has(:focus-visible) > .fw-tooltip__bubble {
+  visibility: visible;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .fw-tooltip:hover > .fw-tooltip__bubble {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 300ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.fw-mode-banner__hint,
+  .fw-tooltip__bubble {
+    transition: none;
+  }
+}
+
+/* ── Tabs (30:215) + Tab (30:214) ────────────────────────────── */
+.fw-tabs {
+  display: flex;
+  padding-left: var(--fw-space-md);
+  /* 구분선은 안쪽 선이라 높이에 더해지지 않는다. 선택한 탭의 밑줄이 그 위를 덮는다. */
+  box-shadow: inset 0 -1px var(--fw-border-subtle);
+}
+.fw-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--fw-space-4xl) * 2);
+  height: var(--fw-layout-control-height-md);
+  padding: 0 var(--fw-space-md);
+  border: 0;
+  background: none;
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+.fw-tab:hover {
+  color: var(--fw-fg-default);
+  filter: none;
+}
+.fw-tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px var(--fw-accent-solid);
+  color: var(--fw-fg-default);
+}
+.fw-tab:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: -2px;
+}
+.fw-tab-panel:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: -2px;
+}
+
+/* ── Accordion header (30:233) ───────────────────────────────── */
+.fw-disclosure {
+  border-top: 1px solid var(--fw-border-subtle);
+}
+.fw-disclosure__header {
+  display: flex;
+  align-items: center;
+  gap: var(--fw-space-sm);
+  width: 100%;
+  /* 위 구분선 1px을 더해 Figma의 높이 40이 된다. */
+  height: calc(var(--fw-layout-control-height-md) - 1px);
+  padding: 0 var(--fw-space-2xs);
+  border: 0;
+  background: none;
+  color: var(--fw-fg-default);
+  font: var(--fw-text-label);
+  letter-spacing: var(--fw-text-label-tracking);
+  text-align: left;
+  cursor: pointer;
+}
+.fw-disclosure__header > span {
+  flex: 1;
+  min-width: 0;
+}
+.fw-disclosure__header > svg {
+  flex-shrink: 0;
+  color: var(--fw-fg-muted);
+  transition:
+    rotate 120ms ease-out,
+    color 120ms ease-out;
+}
+.fw-disclosure__header[aria-expanded='true'] > svg {
+  rotate: 180deg;
+}
+.fw-disclosure__header:hover {
+  filter: none;
+}
+.fw-disclosure__header:hover > svg {
+  color: var(--fw-fg-default);
+}
+.fw-disclosure__header:focus-visible {
+  outline: 2px solid var(--fw-focus-ring);
+  outline-offset: -2px;
+}
+.fw-disclosure__content {
+  padding: var(--fw-space-sm) var(--fw-space-2xs) var(--fw-space-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-tab,
+  .fw-disclosure__header > svg {
+    transition: none;
+  }
+}

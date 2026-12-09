@@ -1,0 +1,118 @@
+/* 컴포넌트 미리보기 페이지 전용. 앱 번들에는 들어가지 않는다. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.preview {
+  min-height: 100dvh;
+  padding: var(--fw-space-3xl) var(--fw-space-4xl) var(--fw-space-4xl);
+  background: var(--fw-bg-panel);
+  color: var(--fw-fg-default);
+  font: var(--fw-text-body);
+  letter-spacing: var(--fw-text-body-tracking);
+}
+.preview-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--fw-space-2xl);
+  padding-bottom: var(--fw-space-lg);
+  border-bottom: 1px solid var(--fw-border-subtle);
+}
+.preview-head h1 {
+  font: var(--fw-text-display);
+  letter-spacing: var(--fw-text-display-tracking);
+}
+.preview-head p {
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+.preview-theme {
+  display: flex;
+  gap: var(--fw-space-sm);
+}
+.preview-section {
+  padding: var(--fw-space-2xl) 0;
+  border-bottom: 1px solid var(--fw-border-subtle);
+}
+.preview-section > h2 {
+  font: var(--fw-text-title);
+  letter-spacing: var(--fw-text-title-tracking);
+}
+.preview-section > p {
+  margin-top: var(--fw-space-2xs);
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+.preview-grid {
+  display: grid;
+  grid-template-columns: max-content repeat(var(--preview-columns), max-content);
+  align-items: center;
+  gap: var(--fw-space-lg) var(--fw-space-2xl);
+  margin-top: var(--fw-space-lg);
+}
+.preview-grid > .preview-label,
+.preview-grid > .preview-column {
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+.preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fw-space-md);
+}
+/* 지도 위에 얹는 버튼을 지도 바탕색 위에서 본다. */
+.preview-map {
+  padding: var(--fw-space-lg);
+  border-radius: var(--fw-radius-md);
+  background: var(--fw-terrain-mist);
+}
+.preview-section > .preview-row {
+  margin-top: var(--fw-space-lg);
+  gap: var(--fw-space-lg) var(--fw-space-2xl);
+}
+.preview-row--top {
+  align-items: flex-start;
+}
+.preview-cell {
+  width: calc(var(--fw-space-4xl) * 6);
+}
+.preview-cell-wide {
+  width: calc(var(--fw-space-4xl) * 8 + var(--fw-space-md));
+}
+.preview-row .preview-label {
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
+.preview-tooltips {
+  padding: var(--fw-space-2xl) calc(var(--fw-space-4xl) * 2);
+}
+/* 작업 패널 자리: 폭 380, 테두리와 그림자는 패널 판과 같다. */
+.preview-panel {
+  width: var(--fw-layout-panel-width);
+  border: 1px solid var(--fw-border-subtle);
+  border-radius: var(--fw-radius-lg);
+  background: var(--fw-bg-panel);
+  box-shadow: var(--fw-elevation-panel);
+}
+.preview-panel-body {
+  padding: var(--fw-space-2xl);
+  color: var(--fw-fg-muted);
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+}
