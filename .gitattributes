@@ -1,0 +1,2 @@
+# Preserve Python source hashes across experiment environments
+*.py text eol=lf

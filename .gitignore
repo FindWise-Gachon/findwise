@@ -237,6 +237,11 @@ __marimo__/
 # Generated terrain assets
 /frontend/public/terrain/
 
+# Local experiment outputs and shared data
+/data/archive/
+/data/experiments/
+/data/share/
+
 # Large source data
 data/raw/*.tif
 data/raw/*.tiff

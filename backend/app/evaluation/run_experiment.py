@@ -6,6 +6,8 @@ import math
 import tempfile
 import time
 import traceback
+import sys
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from fractions import Fraction
@@ -26,6 +28,26 @@ def hours_for(end, interval):
     if n > 100000: raise ValueError('Too many frames')
     return [float(i*interval) for i in range(n+1)] + ([float(end)] if end % interval else [])
 
+def peak_process_rss_bytes():
+    """OS process lifetime peak, not an isolated per-case or pool peak."""
+    if sys.platform == 'win32':
+        import ctypes
+        from ctypes import wintypes
+        class Counters(ctypes.Structure):
+            _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD)] + [(name, ctypes.c_size_t) for name in ('PeakWorkingSetSize','WorkingSetSize','QuotaPeakPagedPoolUsage','QuotaPagedPoolUsage','QuotaPeakNonPagedPoolUsage','QuotaNonPagedPoolUsage','PagefileUsage','PeakPagefileUsage')]
+        counters = Counters(); counters.cb = ctypes.sizeof(counters)
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi = ctypes.WinDLL('psapi', use_last_error=True)
+        psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        if not psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return int(counters.PeakWorkingSetSize)
+    import resource
+    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(value if sys.platform == 'darwin' else value * 1024)
+
+
 def simulate(terrain, ipp, found_projected, settings):
     policy = TimePolicy.from_config(terrain.config)
     hours, targets = _prepare_hours(settings['hours'], policy)
@@ -43,8 +65,20 @@ def simulate(terrain, ipp, found_projected, settings):
     fx,fy = found_projected
     def d2(p): return (x0+p[0]*cell-fx)**2+(y0-p[1]*cell-fy)**2
     def edge(p): return p[0] in (0,nc-1) or p[1] in (0,nr-1)
+    telemetry = settings.get('collect_telemetry', False)
+    if telemetry:
+        behavior_names = tuple(PMF)
+        outcome_names = ('success_move','success_stay','failure_move','failure_stay')
+        behavior_counts = np.zeros((len(hours),len(behavior_names)),dtype=np.int64)
+        outcome_counts = np.zeros((len(hours),len(outcome_names)),dtype=np.int64)
+        distances = np.zeros((len(hours),len(seeds)),dtype=np.float64)
+        initial_offsets = np.zeros(len(seeds),dtype=np.float64)
     for i,seed in enumerate(seeds):
         ctx = create_simulation_context(terrain,ipp=ipp,pmf=pmf,seed=seed)
+        if telemetry:
+            bc, oc = Counter(), Counter()
+            traveled = 0.0
+            initial_offsets[i] = math.hypot(ctx.initialized_position[0]-ipp[0],ctx.initialized_position[1]-ipp[1])*cell
         best, best_step, best_d = ipp,0,d2(ipp)
         reached = edge(ipp) or edge(ctx.initialized_position)
         # Initialization has zero elapsed time but is not the public zero-hour snapshot.
@@ -55,10 +89,19 @@ def simulate(terrain, ipp, found_projected, settings):
                 result = run_simulation_steps(ctx,min(256,target-ctx.state.step_count))
                 for record in result.records:
                     p = record.position
+                    if telemetry:
+                        bc[record.behavior.value] += 1
+                        oc[('success_' if record.success else 'failure_') + ('move' if record.moved else 'stay')] += 1
+                        if record.moved:
+                            traveled += math.hypot(p[0]-record.previous_position[0],p[1]-record.previous_position[1])*cell
                     reached = reached or edge(p)
                     d = d2(p)
                     if d < best_d: best,best_step,best_d = p,record.step,d
                 del result
+            if telemetry:
+                behavior_counts[j] += [bc[k] for k in behavior_names]
+                outcome_counts[j] += [oc[k] for k in outcome_names]
+                distances[j,i] = traveled
             positions[j,i] = ipp if target == 0 else ctx.agent.position
             boundary[j,i] = edge(ipp) if target == 0 else reached
         nearest[i],nearest_steps[i],nearest_distance[i] = best,best_step,math.sqrt(best_d)
@@ -68,7 +111,13 @@ def simulate(terrain, ipp, found_projected, settings):
         if not np.all(terrain.terrain_grid.valid_mask[y,x]) or np.any(terrain.terrain_grid.inaccessible_mask[y,x]): raise ValueError('Inaccessible snapshot')
         ix,ct=np.unique(y.astype(np.int64)*nc+x,return_counts=True)
         indices.extend(ix); counts.extend(ct); offsets.append(len(indices))
-    return dict(requested_hours=np.array(hours),target_steps=np.array(targets),elapsed_seconds=np.array([policy.elapsed_seconds(t) for t in targets]),frame_offsets=np.array(offsets),cell_indices=np.array(indices,dtype=np.int64),counts=np.array(counts,dtype=np.int64),num_agents=np.array(len(seeds)),grid_shape=np.array([nr,nc])), dict(xy=nearest,steps=nearest_steps,distance_m=nearest_distance,agent_seeds=np.array(seeds,dtype=np.uint64)), boundary.sum(axis=1)
+    extra = {}
+    if telemetry:
+        expected = np.asarray(targets,dtype=np.int64)*len(seeds)
+        if not np.array_equal(behavior_counts.sum(axis=1),expected) or not np.array_equal(outcome_counts.sum(axis=1),expected):
+            raise ValueError('Telemetry step count mismatch')
+        extra = dict(behavior_names=np.asarray(behavior_names), outcome_names=np.asarray(outcome_names), cumulative_behavior_counts=behavior_counts, cumulative_outcome_counts=outcome_counts, cumulative_distance_m=distances, initialization_offset_m=initial_offsets)
+    return dict(requested_hours=np.array(hours),target_steps=np.array(targets),elapsed_seconds=np.array([policy.elapsed_seconds(t) for t in targets]),frame_offsets=np.array(offsets),cell_indices=np.array(indices,dtype=np.int64),counts=np.array(counts,dtype=np.int64),num_agents=np.array(len(seeds)),grid_shape=np.array([nr,nc])), dict(xy=nearest,steps=nearest_steps,distance_m=nearest_distance,agent_seeds=np.array(seeds,dtype=np.uint64),**extra), boundary.sum(axis=1)
 
 def read_frame(path, index):
     with np.load(path,allow_pickle=False) as z:
@@ -96,7 +145,9 @@ def worker(task):
         terrain=load_case(folder); assessment=assess(terrain,row,truth)
         if not assessment['runnable']: return {'case_id':case,'status':'excluded','reason':'IPP inaccessible or outside'}
         found=terrain.grid_spec.to_projected(float(truth['found_lon']),float(truth['found_lat']))
+        simulation_start=time.perf_counter()
         sparse,nearest,boundary=simulate(terrain,tuple(assessment['ipp_xy']),found,settings)
+        simulation_seconds=time.perf_counter()-simulation_start
         dest.parent.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             work=Path(tmp)/'run'; work.mkdir()
@@ -104,7 +155,16 @@ def worker(task):
             np.savez_compressed(work/'nearest.npz',**nearest)
             terrain.grid_spec.save(work/'grid.json')
             write_json(work/'timeline.json',{'schema':'experiment-v1','case_id':case,'run_id':run_id,'ipp_xy':assessment['ipp_xy'],'hours':sparse['requested_hours'].tolist(),'steps':sparse['target_steps'].tolist(),'elapsed_seconds':sparse['elapsed_seconds'].tolist(),'num_agents':settings['agents']})
-            write_json(work/'statistics.json',{'assessment':assessment,'runtime_seconds':time.perf_counter()-start,'boundary_agents':boundary.tolist(),'occupied_cells':np.diff(sparse['frame_offsets']).tolist(),'nearest_mean_m':float(nearest['distance_m'].mean())})
+            stats={'assessment':assessment,'runtime_seconds':time.perf_counter()-start,'boundary_agents':boundary.tolist(),'occupied_cells':np.diff(sparse['frame_offsets']).tolist(),'nearest_mean_m':float(nearest['distance_m'].mean())}
+            if settings.get('collect_telemetry',False):
+                distance=nearest['cumulative_distance_m']
+                stats['telemetry']={'schema':'movement-telemetry-v1','distance_policy':'completed step displacement only; zero-time initialization excluded', 'behavior_names':nearest['behavior_names'].tolist(),'outcome_names':nearest['outcome_names'].tolist(),'cumulative_behavior_counts':nearest['cumulative_behavior_counts'].tolist(),'cumulative_outcome_counts':nearest['cumulative_outcome_counts'].tolist(),'mean_cumulative_distance_m':distance.mean(axis=1).tolist(),'final_distance_m_summary':{'mean':float(distance[-1].mean()),'median':float(np.median(distance[-1])),'min':float(distance[-1].min()),'max':float(distance[-1].max())}}
+                stats['timing']={'prepare_seconds':simulation_start-start,'simulation_seconds':simulation_seconds,'serialization_before_statistics_seconds':time.perf_counter()-simulation_start-simulation_seconds}
+                try:
+                    stats['resource_usage']={'process_lifetime_peak_rss_bytes':peak_process_rss_bytes(),'scope':'worker process lifetime through pre-statistics serialization; not isolated case or total pool peak'}
+                except (OSError,ImportError,AttributeError) as exc:
+                    stats['resource_usage']={'process_lifetime_peak_rss_bytes':None,'warning':str(exc)}
+            write_json(work/'statistics.json',stats)
             for j in range(len(settings['hours'])): read_frame(work/'probability_map.npz',j)
             write_json(work/'manifest.json',{'signature':signature,'files':{f:digest(work/f) for f in OUTPUTS}})
             work.rename(dest)
