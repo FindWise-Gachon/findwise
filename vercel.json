@@ -1,0 +1,7 @@
+{
+  "buildCommand": "cd frontend && npm ci && npm run build",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/*.py": { "includeFiles": "backend/**", "maxDuration": 60 }
+  }
+}

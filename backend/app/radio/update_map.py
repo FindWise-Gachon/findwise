@@ -3,6 +3,7 @@
 규칙 (명세서 4장)
   - 수색 완료 : 영역 셀 × (1 − POD)  → 0으로 만들지 않는다 (POD 상한 0.95)
   - 흔적 발견 : 확률 일부(weight)를 발견 지점 주변 가우시안으로 옮긴다 (기존 확률이 0인 셀도 올라간다)
+                only_existing=True(ABM 셀 목록용)이면 확률이 있는 셀만 가우시안으로 키우고 없던 셀은 0으로 둔다
   - 진입 불가 / 위험 요소 : 확률은 유지하고 표식만 추가
   - 확률이 바뀐 뒤에는 정규화 (격자 전체 합 = 1)
   - 승인되지 않은 이벤트는 반영하지 않고, 같은 이벤트의 중복 반영은 막는다
@@ -36,6 +37,10 @@ POD_MAX = 0.95  # 수색해도 지나쳤을 수 있으므로 0으로 만들지 �
 class ClueParams:
     sigma_m: float = 300.0  # 흔적 주변 영향 반경(가우시안 표준편차, m)
     weight: float = 0.3     # 전체 확률 중 발견 지점 주변으로 옮길 비율 (0 < weight <= 1)
+    # ABM처럼 확률이 일부 셀에만 있는 격자용. True면 확률이 있는 셀만 가우시안으로 키운다(없던 셀은 0 유지).
+    only_existing: bool = False
+    boost: float = 4.0         # only_existing일 때 발견 지점 바로 위 셀의 최대 증가 배수 − 1 (잠정)
+    reach_sigmas: float = 3.0  # only_existing일 때 영향을 주는 최대 거리 (sigma_m의 배수)
 
 
 @dataclass(frozen=True)
@@ -175,11 +180,27 @@ def apply_event(
         X, Y = grid.centers()
         d2 = (X - loc.x) ** 2 + (Y - loc.y) ** 2
         bump = np.exp(-d2 / (2.0 * clue.sigma_m ** 2))
-        total = float(bump.sum())
-        if total <= 0:
-            return _skip(state, event, "흔적 위치가 격자 밖이거나 영향 범위가 없음")
-        # 곱셈이 아니라 혼합이다. 곱하면 ABM처럼 확률이 0인 셀은 흔적이 나와도 0으로 남는다.
-        prob = (1.0 - clue.weight) * prob + clue.weight * (bump / total)
+        if clue.only_existing:
+            if not clue.boost > 0 or not clue.reach_sigmas > 0:
+                raise ValueError("흔적 파라미터는 boost > 0, reach_sigmas > 0 이어야 합니다")
+            # 확률이 있는 셀 중 발견 지점 가까운 셀만 키운다. 없던 셀에는 확률을 만들지 않는다.
+            near = (prob > 0) & (d2 <= (clue.reach_sigmas * clue.sigma_m) ** 2)
+            if not near.any():
+                # 가까운 확률 셀이 없으면 지도는 그대로 두고 표식만 남긴다(다른 셀로 확률을 옮기지 않는다).
+                marker = {"event_id": event.event_id, "type": event.type.value, "x": loc.x, "y": loc.y,
+                          "radius_m": loc.radius_m, "note": event.note}
+                entry = {"event_id": event.event_id, "applied": True, "type": event.type.value,
+                         "version": state.version + 1, "reason": "주변에 확률이 있는 셀이 없어 표식만 추가"}
+                return MapState(prob=prob, version=state.version + 1,
+                                applied_ids=state.applied_ids | {event.event_id},
+                                markers=markers + (marker,), log=state.log + (entry,))
+            prob = np.where(near, prob * (1.0 + clue.boost * bump), prob)
+        else:
+            total = float(bump.sum())
+            if total <= 0:
+                return _skip(state, event, "흔적 위치가 격자 밖이거나 영향 범위가 없음")
+            # 곱셈이 아니라 혼합이다. 곱하면 확률이 0인 셀은 흔적이 나와도 0으로 남는다.
+            prob = (1.0 - clue.weight) * prob + clue.weight * (bump / total)
 
     elif event.type in (EventType.BLOCKED, EventType.HAZARD):
         if not loc.resolved:
