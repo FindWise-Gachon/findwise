@@ -20,6 +20,7 @@ from .schema import APPLICABLE_STATUS, Confidence, EventType, FieldEvent, Locati
 
 APPROVE, EDIT, REJECT = "승인", "수정", "거절"
 ACTIONS = (APPROVE, EDIT, REJECT)
+MAX_RADIUS_M = 3000.0  # 화면 입력 실수(예: 200000)가 지도 전체의 확률을 깎지 않도록 막는 상한
 EDITABLE_FIELDS = {"type", "confidence", "note", "location"}
 LOCATION_FIELDS = {"kind", "value", "lat", "lon", "x", "y", "radius_m"}
 
@@ -74,6 +75,8 @@ def _apply_edits(event: FieldEvent, edits: dict) -> FieldEvent:
             raise ReviewError("lat과 lon은 함께 있어야 합니다")
         if merged["radius_m"] is not None and not merged["radius_m"] > 0:
             raise ReviewError("radius_m은 0보다 커야 합니다")
+        if merged["radius_m"] is not None and merged["radius_m"] > MAX_RADIUS_M:
+            raise ReviewError(f"radius_m은 {MAX_RADIUS_M:.0f} m 이하여야 합니다")
         new = replace(new, location=Location(**merged))
     return new
 
