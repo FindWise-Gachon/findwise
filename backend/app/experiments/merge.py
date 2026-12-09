@@ -74,6 +74,12 @@ def merge(paths, ids, sources, name):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('--root',type=Path,default=ROOT); p.add_argument('--cohort',required=True); p.add_argument('--source',type=Path,action='append',required=True); p.add_argument('--name',required=True)
-    a=p.parse_args(); paths=ExperimentPaths(a.root.resolve()); merge(paths,cohort_ids(paths.cohort/'cohorts'/(safe_name(a.cohort)+'.csv')),a.source,a.name)
+    p.add_argument('--source-root', type=Path, action='append', help='Portable mode: one project root per source, in matching order')
+    a=p.parse_args(); paths=ExperimentPaths(a.root.resolve()); ids=cohort_ids(paths.cohort/'cohorts'/(safe_name(a.cohort)+'.csv'))
+    if a.source_root:
+        from .portable_merge import portable_merge
+        portable_merge(paths,ids,a.source,a.source_root,a.name)
+    else:
+        merge(paths,ids,a.source,a.name)
 
 if __name__=='__main__': main()
