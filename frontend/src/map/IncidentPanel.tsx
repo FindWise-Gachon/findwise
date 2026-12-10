@@ -7,6 +7,7 @@ import type { SearchRecord } from './searchRecord'
 import { GpsEvidence } from './GpsEvidence'
 import type { GpsReview } from './gps'
 import { DeleteAction } from './DeleteAction'
+import { formatClockInput } from './clockInput'
 
 const markerSymbols = { report: '!', cctv: 'C', gps: 'GPS', search: 'S' }
 const formatDay = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', year: 'numeric' })
@@ -33,7 +34,7 @@ function MarkerEditor({ draft, pending, onSave, onCancel }: {
     event.preventDefault()
     const atUtc = parseLastSeenTime(date, time)
     if (!atUtc) {
-      setError('현장 날짜와 시각을 확인해 주세요. 시각은 1430 또는 14:30처럼 입력하세요.')
+      setError('현장 날짜와 시각을 확인해 주세요. 시각은 14:30처럼 24시간제로 입력하세요.')
       return
     }
     if (Date.parse(atUtc) > Date.now()) {
@@ -61,7 +62,7 @@ function MarkerEditor({ draft, pending, onSave, onCancel }: {
       </select>
       <div className="confirm-time">
         <label>현장 날짜<input inputMode="numeric" value={date} onChange={event => setDate(event.target.value)} /></label>
-        <label>현장 시각<input inputMode="numeric" placeholder="1430" value={time} onChange={event => setTime(event.target.value)} /></label>
+        <label>현장 시각<input inputMode="numeric" placeholder="14:30" maxLength={5} value={time} onChange={event => setTime(formatClockInput(event.target.value, time))} /></label>
       </div>
       <div className="incident-time-help">
         <p className="field-help">24시간제 · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>

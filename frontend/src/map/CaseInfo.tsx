@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Clock, Crosshair, Info, MapPin, Plus } from 'lucide-react'
 import { localDateTime, parseLastSeenTime, type CaseInput } from './case'
+import { formatClockInput } from './clockInput'
 import { markerLabels, orderedMarkers, type IncidentMarker } from './incident'
 import { Button } from '../ui/Button'
 import { Callout } from '../ui/Callout'
@@ -77,11 +78,11 @@ function TimeField({ utc, onConfirm }: { utc: string; onConfirm: (utc: string) =
     <div className="case-info__time">
       <TextField label="확인 날짜" inputMode="numeric" autoComplete="off" placeholder="20261109" value={date}
         onChange={event => { setDate(event.target.value); setInvalid(false) }} />
-      <TextField label="확인 시각" icon={Clock} inputMode="numeric" autoComplete="off" placeholder="1430" value={time}
-        onChange={event => { setTime(event.target.value); setInvalid(false) }} />
+      <TextField label="확인 시각" icon={Clock} inputMode="numeric" autoComplete="off" placeholder="14:30" maxLength={5} value={time}
+        onChange={event => { setTime(formatClockInput(event.target.value, time)); setInvalid(false) }} />
     </div>
     <p className={invalid ? 'case-info__note case-info__note--error' : 'case-info__note'} role={invalid ? 'alert' : undefined}>
-      {invalid ? '날짜와 시각을 확인해 주세요. 예: 2026-11-09, 14:30' : `24시간제 · 1430 또는 14:30 · ${zone}`}
+      {invalid ? '날짜와 시각을 확인해 주세요. 예: 2026-11-09, 14:30' : `24시간제 · 14:30 · ${zone}`}
     </p>
     <div className="case-info__actions">
       <Button size="sm" variant="ghost" onClick={() => chooseDay(0)}>오늘</Button>

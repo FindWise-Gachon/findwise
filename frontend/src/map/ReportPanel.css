@@ -1,0 +1,41 @@
+/* ④ 현장 보고 (Figma 157:8535, 157:9176) */
+.report-panel { display: grid; gap: 20px; align-content: start; }
+.report-panel__group { display: grid; gap: 8px; }
+.report-panel__label { margin: 0; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.report-panel__note { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.report-panel__start { justify-self: start; }
+.report-panel__location { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 4px 0 12px;
+  border: 1px solid var(--fw-border-default); border-radius: var(--fw-radius-sm); background: var(--fw-bg-panel); font: var(--fw-text-body); font-variant-numeric: tabular-nums; }
+.report-panel__form fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.report-panel__fields { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; align-items: start; }
+.report-panel__textarea .fw-field__control { height: auto; padding-top: 8px; padding-bottom: 8px; align-items: stretch; }
+.report-panel__textarea textarea { resize: vertical; min-height: 0; font-variant-numeric: normal; }
+.report-panel__list-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.report-panel__list-header h3 { margin: 0; display: flex; gap: 6px; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.report-panel__list-header h3 span { color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; }
+.report-panel__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.report-panel__list > li { border-radius: var(--fw-radius-md); }
+.report-panel__list > li.is-open { border: 1px solid var(--fw-border-subtle); background: var(--fw-bg-panel); }
+.report-panel__list > li > button {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px;
+  border: 0; border-radius: inherit; background: transparent; color: var(--fw-fg-default); text-align: left; cursor: pointer;
+}
+.report-panel__list > li > button:hover { background: var(--fw-bg-hover); }
+.report-panel__item-main { display: grid; gap: 2px; min-width: 0; }
+.report-panel__item-main strong { font: var(--fw-text-body-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-panel__item-main small { font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.report-panel__status { flex-shrink: 0; font: var(--fw-text-caption); color: var(--fw-status-success-fg, var(--fw-fg-muted)); }
+.report-panel__card { display: grid; gap: 12px; padding: 0 12px 12px; }
+.report-panel__pair .report-panel__card { padding: 12px; border: 1px solid var(--fw-border-subtle); border-radius: var(--fw-radius-md); }
+.report-panel__pair { display: grid; gap: 8px; }
+.report-panel__card p { margin: 0; font: var(--fw-text-body); white-space: pre-wrap; }
+.report-panel__card small { font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.report-panel__original { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--fw-radius-sm); background: var(--fw-bg-subtle, var(--fw-bg-hover)); }
+.report-panel__original span { font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.report-panel__card dl { margin: 0; display: grid; }
+.report-panel__card dl div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--fw-border-subtle); }
+.report-panel__card dt { font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.report-panel__card dd { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-default); overflow-wrap: anywhere; }
+.report-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-panel__clock { display: grid; gap: 4px; }
+.report-panel__clock-actions { display: flex; gap: 4px; }

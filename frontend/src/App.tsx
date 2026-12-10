@@ -26,7 +26,7 @@ import { abmFrameMetrics, abmTimelineBounds, isAbmTimeline, demoTimeline, format
 import { timelineDensityMax } from './map/timelineOverlay'
 import { ringGradient } from './map/ringOverlay'
 import { readRingResult, type RingResult } from './map/ring'
-import { ReportArea, ReportPanel, type ReportView } from './map/ReportPanel'
+import { ReportArea, ReportPanel, reportFormId, type ReportView } from './map/ReportPanel'
 import { reportEffects } from './map/reportEffect'
 import { searchRecordAtPoint } from './map/reportMap'
 import { emptyReportFields, latestSearchRecord, readReportFields, reportCells, reportDuplicateKey, searchCaseKey, searchRunKey, type NewSearchRecord, type ReportFields, type ReportKind, type ReportRadius, type SearchRecord, type SearchedRecord } from './map/searchRecord'
@@ -67,7 +67,7 @@ const connectionLabels = {
 }
 const panelTitles = { sources: '자료·설정', modules: '사건', results: '분석', measure: '거리 측정', candidate: '수색 구역', report: '현장 보고', history: '통행 수정 이력' } as const
 /** 패널 머리의 작은 글자. 수색 흐름의 단계(사건·분석)는 단계 번호, 나머지는 레일 메뉴 이름. 다른 패널은 다시 만들 때 바꾼다. */
-const panelEyebrows = { sources: '설정', modules: '단계 1/4', results: '단계 2/4', measure: '측정', candidate: '단계 3/4', report: '현장 보고', history: '통행' } as const
+const panelEyebrows = { sources: '설정', modules: '단계 1/4', results: '단계 2/4', measure: '측정', candidate: '단계 3/4', report: '단계 4/4', history: '통행' } as const
 const errorMessages = {
   'data-error': '일부 지도 자료를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.',
   'startup-error': '지도를 시작하지 못했습니다. WebGL 지원과 브라우저 설정을 확인해 주세요.',
@@ -641,7 +641,7 @@ function App() {
   const approveReport = async (approvedAtUtc: string) => {
     if (!reportAvailable || !activeDraft || reportRequest.current) return
     const fields = readReportFields(reportFields)
-    if (!fields) { setReportMessage('보고 원문, 현장 시각, 검토자와 승인 근거를 확인해 주세요.'); return }
+    if (!fields) { setReportMessage('무전 내용, 현장 시각, 검토자와 승인 근거를 확인해 주세요.'); return }
     const target = activeDraft
     if (reportKind === 'searched' && (!frame || !timeline ||
         Date.parse(fields.searchedAtUtc) > timeline.lastSeenMs + frame.elapsed_seconds * 1000)) {
@@ -881,6 +881,7 @@ function App() {
     `마커 ${incident.markers.length}`,
     `현장 보고 ${searchRecords.records.length}`,
   ].join(' · ')
+  const reportHeadline = `승인 ${searchRecords.records.length}건${reportsForStep.length ? `, 이 시점 반영 ${reportsForStep.length}건` : ''}`
   const areaHeadline = candidates.length
     ? `${candidates.length}개 구역${candidateSource ? `, ${ring ? 'Ring' : `확인 후 ${elapsed}`} 기준` : ''}`
     : '지도에서 수색할 구역을 그리세요'
@@ -1090,15 +1091,20 @@ function App() {
     <ReportArea map={mapInstance} point={panel === 'report' && reportView === 'entry' && reportAvailable ? activeDraft?.point ?? null : null}
       radius={reportRadius} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
     {comparison && <ReportArea map={baselineMap} point={null} radius={reportRadius} records={searchRecords.records} visible={reportRecordsVisible} />}
-    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : undefined}
+    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : panel === 'report' ? reportHeadline : undefined}
       onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body"
       tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
         tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }]} />
         : panel === 'results' ? <Tabs id="analysis" label="분석 화면" value={analysisTab} onChange={setAnalysisTab}
-          tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} /> : undefined}
+          tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} />
+        : panel === 'report' ? <Tabs id="report" label="현장 보고 화면" value={reportView} onChange={view => { setReportView(view); setReportMessage('') }}
+          tabs={[{ value: 'entry', label: '보고 작성' }, { value: 'records', label: '승인 기록' }]} /> : undefined}
       footer={panel === 'modules' && caseTab === 'info' ? <Button variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
         onClick={() => openAnalysis()}>분석 실행</Button>
-        : panel === 'candidate' ? <Button variant="primary" onClick={() => { setReportView('entry'); openPanel('report') }}>보고 작성</Button> : undefined}>
+        : panel === 'candidate' ? <Button variant="primary" onClick={() => { setReportView('entry'); openPanel('report') }}>보고 작성</Button>
+        : panel === 'report' && reportView === 'entry' && reportAvailable && activeDraft?.point
+          ? <Button variant="primary" type="submit" form={reportFormId} disabled={reportPending}>
+            {reportPending ? '저장 중…' : reportKind === 'searched' ? '승인하고 반영' : '승인하고 기록'}</Button> : undefined}>
       {panel === 'modules' && caseTab === 'info' && <TabPanel tabsId="case" value="info">
         <CaseInfo input={caseInput} pendingLocation={Boolean(pendingLocation)} markers={incident.markers} markersReady={incident.ready}
           message={distanceMessage} error={caseSaveError} onCoordinates={chooseLocation} onPick={pickLocation} onInfo={inspectPoint}
@@ -1116,17 +1122,17 @@ function App() {
         effects={candidateEffects} effectId={effectId} onEffect={setEffectId} onAnalysis={() => openAnalysis()}
         navigation={candidateSource && isAbmTimeline(timeline) && timeline ? { index: timelineStep, count: timeline.frames.length, onStep: selectTimelineStep } : undefined}
         visible={candidateVisible} onStart={startCandidate} onToggle={() => setCandidateVisible(previous => !previous)} />}
-      {panel === 'report' && <ReportPanel view={reportView}
+      {panel === 'report' && <TabPanel tabsId="report" value={reportView}><ReportPanel view={reportView}
         sourceNote={activeDraft?.sourceMarkerId ? '지도 마커의 위치·시각·메모를 가져왔습니다. 수색 내용·반경·승인 근거를 확인하세요.' : undefined}
         onSourceMarker={sourceMarker ? () => selectIncidentMarker(sourceMarker.id) : undefined}
         kind={reportKind} available={reportAvailable} point={activeDraft?.point ?? null} radius={reportRadius}
         elapsed={elapsed} radii={reportsForStep.map(report => report.radius)} adjusted={showAdjusted} pending={reportPending} message={reportMessage}
         fields={reportFields} records={searchRecords.records} selected={selectedRecord} visible={reportRecordsVisible}
         storageError={searchRecords.error || (reportRun?.timeline === timeline && reportRun?.key === '' ? '분석 실행을 식별하지 못했습니다.' : '')}
-        onView={view => { setReportView(view); setReportMessage('') }} onAnalysis={kind => openAnalysis(kind === 'searched' ? 'abm' : undefined)}
+        onAnalysis={kind => openAnalysis(kind === 'searched' ? 'abm' : undefined)}
         onShowEffect={hasSelectedEffect ? showRecordEffect : undefined} onFields={setReportFields} onSelect={setSelectedReportId} onFocus={focusReport}
         onKind={kind => { setReportKind(kind); setReportDraft(null); setReportMessage('') }} onVisibility={() => setReportRecordsVisible(previous => !previous)}
-        onPick={startReport} onRadius={setReportRadius} onToggle={() => setShowAdjusted(previous => !previous)} onApprove={approveReport} />}
+        onPick={startReport} onRadius={setReportRadius} onToggle={() => setShowAdjusted(previous => !previous)} onApprove={approveReport} /></TabPanel>}
       {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup" className="results-panel">
         {!region.liveAbm && <p className="field-help">20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
         {timelineError && <p role="alert">{timelineError}</p>}
