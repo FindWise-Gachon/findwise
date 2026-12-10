@@ -5,7 +5,7 @@ type SegmentedProps<T extends string> = {
   /** 묶음의 이름 (화면 낭독기용) */
   label: string
   /** 2–4개 */
-  options: readonly { value: T; label: ReactNode }[]
+  options: readonly { value: T; label: ReactNode; disabled?: boolean }[]
   value: T
   onChange: (value: T) => void
   disabled?: boolean
@@ -17,7 +17,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
   const name = useId()
   return <div role="radiogroup" aria-label={label} className={['fw-segmented', className].filter(Boolean).join(' ')}>
     {options.map(option => <label key={option.value} className="fw-segmented__item">
-      <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={disabled}
+      <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={disabled || option.disabled}
         onChange={() => onChange(option.value)} />
       <span>{option.label}</span>
     </label>)}

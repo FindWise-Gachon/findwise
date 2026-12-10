@@ -583,11 +583,15 @@
   outline: 2px solid var(--fw-focus-ring);
   outline-offset: 0;
 }
-.fw-segmented:has(:disabled) {
+/* 묶음 전체가 꺼지면 흐리게, 항목 하나만 꺼지면 그 항목만 흐리게 */
+.fw-segmented:not(:has(:enabled)) {
   opacity: 0.4;
 }
-.fw-segmented:has(:disabled) .fw-segmented__item {
+.fw-segmented__item:has(> input:disabled) {
   cursor: not-allowed;
+}
+.fw-segmented:has(:enabled) .fw-segmented__item > input:disabled + span {
+  opacity: 0.4;
 }
 
 @media (prefers-reduced-motion: reduce) {
