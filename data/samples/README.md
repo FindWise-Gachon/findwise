@@ -1,6 +1,6 @@
 # data/samples
 
-공유 가능한 작은 합성 예제만 추가합니다. 실제 원자료·정답·비밀키는 포함하지 않습니다.
+공유 가능한 작은 예제를 추가합니다(합성 예제와, 공개 지명의 위치를 모은 구역명 사전). 실제 원자료·정답·비밀키는 포함하지 않습니다.
 
 ## 무전 시험지
 
@@ -13,6 +13,7 @@
 | `radio-test-set-final.json` | 최종용 | 40 | 점수를 보고할 때 한 번 재는 시험지 |
 | `radio-gazetteer-example.json` | 구역명 사전(합성) | - | 시험지 위치 확정 시험용. 요세미티 격자 안의 임의 좌표이며 실제 지명의 위치가 아님 |
 | `radio-gazetteer-bukhansan.json` | 구역명 사전(북한산, 개발용) | 19곳 | 지도 서비스에서 확인한 대략 좌표(2026-12-05). 격자 `bukhansan---test-grid`(EPSG:5179)용이며 측량값이 아님. 사건 지역이 정해지면 주변 지명을 추가 |
+| `radio-gazetteer-yosar-2000-20003861.json` | 구역명 사전(요세미티 3번 사건, 평가용) | 13곳 | OpenStreetMap 지명의 실제 위경도(© OpenStreetMap contributors, 받은 날짜: 2026-12-10). 격자 YOSAR-2000-20003861(EPSG:32611)용이며 발견점 1km 이내 지명은 제외. SHA-256 `b5a31227f1e6d22eb79ba31f7f94794bf6d80c3a0d416f1805377dc2b08782a0` |
 
 - **개발용**은 규칙·프롬프트를 고치면서 자유롭게 씁니다.
 - **최종용**은 고칠 때 문장을 보고 고치지 않습니다. 틀린 문항은 같은 유형의 새 문장을 개발용에 추가해서 고칩니다. 최종용을 고치면 SHA-256이 달라져 이전 점수와 비교할 수 없습니다.
@@ -58,3 +59,38 @@ PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-final
 ```
 
 `data/evaluation/`의 결과 파일에는 개인정보가 없지만 측정 기록이므로 팀이 정한 문항·설정과 함께 보관합니다.
+
+## 요세미티 3번 사건 비교 평가 (case_eval)
+
+팀원 산출물(사건 YOSAR-2000-20003861, 실행 edf12fc37fbda4c01257c5d6)의 확률 지도를 변환해 "모델만"과 "모델+무전"을 비교한다.
+발견점 파일(`data/evaluation/find.json`)은 정답이라 Git에 올리지 않는다. 팀원 `ground_truth.json`의 발견점(lon, lat)과 위치 오차 41.348 m로 `{"lon":…, "lat":…, "unc_m":41.348}` 형식으로 만든다.
+
+입력 SHA-256(실행 전 확인)
+
+| 파일 | SHA-256 |
+| --- | --- |
+| probability_map.npz | `60ea1c24ec8e7d35636be22af10654ad2cdda0ee04fb75a05b650770e334faae` |
+| grid.json | `a5c9f386d4e9cc25f05927baa0dd21fdcc840f340e53c6b4a886847a36ac89d4` |
+| timeline-cells.json(변환 결과) | `4c3f4ff4f53ef654d8e777edf7d2567be9139e30d69ea9d972585ebd7cc0a646` |
+| radio-gazetteer-yosar-2000-20003861.json | `b5a31227f1e6d22eb79ba31f7f94794bf6d80c3a0d416f1805377dc2b08782a0` |
+| find.json | `d8b03d25b900b186ea23c34b66b3aea3ec19c099678bb7360b8e2f675aee1d8e` |
+
+```bash
+Z=팀원산출물폴더/cases/YOSAR-2000-20003861/edf12fc37fbda4c01257c5d6
+PYTHONPATH=backend python -m app.radio.convert_abm_npz --npz $Z/probability_map.npz --grid $Z/grid.json \
+    --out data/processed/yosar-20003861-timeline-cells.json \
+    --sha256 npz=60ea1c24ec8e7d35636be22af10654ad2cdda0ee04fb75a05b650770e334faae \
+    --sha256 grid=a5c9f386d4e9cc25f05927baa0dd21fdcc840f340e53c6b4a886847a36ac89d4
+PYTHONPATH=backend python -m app.radio.case_eval --grid $Z/grid.json \
+    --timeline data/processed/yosar-20003861-timeline-cells.json \
+    --gazetteer data/samples/radio-gazetteer-yosar-2000-20003861.json --find data/evaluation/find.json \
+    --find-hour 20 --first-hour 10 --interval-hours 2 --order greedy --out data/evaluation/yosar-20003861-greedy.json
+```
+
+무작위 기준선은 `--order random --runs 20`으로 바꿔 같은 방식으로 돌린다.
+
+가정(결과를 보기 전에 정함)
+- 마지막 목격(IPP)을 0시간, 발견을 20시간, 수색 시작을 8시간으로 둔다(TotalTimeM=20, TotalSearc=12를 시간으로 해석한 가정).
+- 무전 보고는 수색 시작 이후인 10, 12, 14, 16, 18시간에 "수색 완료, 이상 없음"으로 넣고, 이후 프레임에도 적용한다.
+- 발견점(위치 오차 포함) 1km 이내 지명은 보고에서 제외한다.
+- 음성 인식은 평가에서 제외하고 문장을 글자로 입력한다.
