@@ -19,7 +19,7 @@
 - **최종용**은 고칠 때 문장을 보고 고치지 않습니다. 틀린 문항은 같은 유형의 새 문장을 개발용에 추가해서 고칩니다. 최종용을 고치면 SHA-256이 달라져 이전 점수와 비교할 수 없습니다.
 - 최종용은 규칙·프롬프트를 확정한 뒤 한 번만 재고, 결과 JSON(`--out`)과 시험지·사전·프롬프트의 SHA-256을 함께 보관합니다.
 - 개발용 `radio-test-set-dev-stt.json`의 문장은 실제 녹음을 변환한 결과이며 정답은 작성자 초안입니다. 녹음 원본(목소리)은 저장소에 두지 않고(`data/raw/`는 Git 제외), 아래 해시로 어떤 녹음에서 나온 글인지 대조합니다.
-- 정답은 작성자가 정한 초안입니다. 팀이 검토한 뒤 확정합니다.
+- 정답은 작성자가 정했고 팀원이 따로 쓰거나 검토한 문항은 없다(최종용 60문항 포함).
 - `"no_coordinate": true`인 문항은 기준 지점이 불분명한 위치입니다. 구역명 사전을 주고 잴 때 어떤 이벤트에도 좌표가 확정되면 안 됩니다(비교 결과의 "잘못 확정한 좌표"가 0이어야 합니다).
 - 취소·정정 문장의 정답은 이벤트 없음(`[]`)입니다. 어느 이벤트를 어떻게 고치는지 자동으로 알 수 없으므로 이벤트를 만들지 않고, 지휘관이 이전 이벤트를 거절한 뒤 다시 보고하게 합니다.
 
@@ -51,11 +51,12 @@ PYTHONPATH=backend python -m app.radio.evaluate data/samples/radio-test-set.json
 PYTHONPATH=backend python -m app.radio.evaluate data/samples/radio-test-set-dev-stt.json --gazetteer data/samples/radio-gazetteer-example.json
 
 # 규칙 vs AI 보조 (OPENAI_API_KEY가 있으면 AI도 잰다. 시험지 문장이 OpenAI로 전송된다)
+# 2·3회는 --out 끝의 -1을 -2, -3으로 바꾼다
 PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-final.json \
-    --gazetteer data/samples/radio-gazetteer-example.json --out data/evaluation/final-YYYYMMDD.json
+    --gazetteer data/samples/radio-gazetteer-example.json --out data/evaluation/final-ai-YYYYMMDD-1.json
 
 # 규칙만 재기
-PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-final.json --no-llm
+PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-final.json --gazetteer data/samples/radio-gazetteer-example.json --no-llm --out data/evaluation/final-rules-YYYYMMDD.json
 ```
 
 `data/evaluation/`의 결과 파일에는 개인정보가 없지만 측정 기록이므로 팀이 정한 문항·설정과 함께 보관합니다.
@@ -84,13 +85,72 @@ PYTHONPATH=backend python -m app.radio.convert_abm_npz --npz $Z/probability_map.
 PYTHONPATH=backend python -m app.radio.case_eval --grid $Z/grid.json \
     --timeline data/processed/yosar-20003861-timeline-cells.json \
     --gazetteer data/samples/radio-gazetteer-yosar-2000-20003861.json --find data/evaluation/find.json \
-    --find-hour 20 --first-hour 10 --interval-hours 2 --order greedy --out data/evaluation/yosar-20003861-greedy.json
+    --find-hour 20 --first-hour 10 --interval-hours 2 --order greedy \
+    --sha256 grid=a5c9f386d4e9cc25f05927baa0dd21fdcc840f340e53c6b4a886847a36ac89d4 \
+    --sha256 timeline=4c3f4ff4f53ef654d8e777edf7d2567be9139e30d69ea9d972585ebd7cc0a646 \
+    --out data/evaluation/yosar-20003861-final-greedy.json
 ```
 
-무작위 기준선은 `--order random --runs 20`으로 바꿔 같은 방식으로 돌린다.
+무작위 기준선은 `--order greedy`를 `--order random --runs 20`으로, `--out`을 `data/evaluation/yosar-20003861-final-random20.json`으로 바꿔 같은 방식으로 돌린다.
 
 가정(결과를 보기 전에 정함)
 - 마지막 목격(IPP)을 0시간, 발견을 20시간, 수색 시작을 8시간으로 둔다(TotalTimeM=20, TotalSearc=12를 시간으로 해석한 가정).
 - 무전 보고는 수색 시작 이후인 10, 12, 14, 16, 18시간에 "수색 완료, 이상 없음"으로 넣고, 이후 프레임에도 적용한다.
 - 발견점(위치 오차 포함) 1km 이내 지명은 보고에서 제외한다.
 - 음성 인식은 평가에서 제외하고 문장을 글자로 입력한다.
+
+## 최종 측정 결과 (2026-12-10)
+
+최종 시험지 `radio-test-set-final.json` 60문항을 규칙 확정 뒤 1회(규칙만), AI 보조 3회 측정했다. 측정 뒤 시험지와 규칙·프롬프트는 바꾸지 않았다.
+
+- 코드 커밋: `f76bb6a`(브랜치 `feat/radio-eval-demo`)
+- 시험지 SHA-256: `c7546bb12c81e04149fdec40af4714c5260b21b15c70a71972e7da357a416d75`(Windows 작업 파일, CRLF), 저장소(LF) 기준 `b726bfe285676266662cb09b3d61e995abcc8e6d44db23029bc4a74fa8faf432`
+- 사전(radio-gazetteer-example.json): `ba4d83b2520097500b762f3ed1f90462e76563e3880931f9a4921887400c6e16`
+- AI: `gpt-4o-mini`, 프롬프트 SHA-256 `a9133d7d070aedf0e9aa6189eeb4eb60047dea10f81c2efa70e74297741fc5fd`. 시험지 문장이 OpenAI로 전송됨
+
+| 지표 | 규칙만 | 규칙+AI (3회) |
+| --- | --- | --- |
+| micro F1 | 84.7% | 95.0%, 95.0%, 95.0% |
+| macro F1 | 80.5% | 92.8%, 92.8%, 93.0% |
+| 유형이 모두 맞은 문항 | 47/60 | 55/60 |
+| 유형·위치·강도 모두 맞음 | 35/60 | 37/60 |
+| 위치 표현 정확도 | 24/36 | 27/48 |
+| 확인 강도 정확도 | 17/18 | 17/22 |
+| 기록만(이벤트 없음) 정확도 | 16/17 | 15/17 |
+| 잘못 확정한 좌표 | 0 | 0 |
+
+- AI가 고친 문항 f032, f033, f043. 망친 문항 f002("막힌 데 없이 지나갈 수 있습니다"를 진입 불가로 읽음).
+- AI 호출 26회, 실패 0회, 형식 오류 0회. 응답 시간 평균 0.79~1.12초. 같은 입력에도 AI 결과가 조금씩 달랐다(진입 불가·위험 요소 오탐 수).
+- 한계: 시험지는 규칙을 알고 작성했고 팀원이 따로 쓴 문항이 없어 점수가 높게 나올 수 있다. 음성 인식은 포함하지 않는다. 예시 사전에 시험지 지명이 들어 있어 위치 정확도는 "사전 조회가 되는지"를 보는 값이며 실제 지명 인식 성능이 아니다. 규칙+AI의 위치 분모(48)는 AI가 이벤트를 더 만들어 규칙만(36)과 직접 비교할 수 없다.
+
+| 결과 파일(Git 제외) | SHA-256 |
+| --- | --- |
+| final-rules-20261210.json | `e6ca321c09d9fb09dcac4f8f75b1d27d954f64b3808e2cc92968ee542c0278e4` |
+| final-ai-20261210-1.json | `31d27e480f4152f378148b4ba479111a2b856a338d8fbc9085eb0c707d4de5a2` |
+| final-ai-20261210-2.json | `94e01b707863378bc8c3c906aa0241644849f982ecf7456cbccc26c93680b433` |
+| final-ai-20261210-3.json | `465b37607665cc4610e2fed991b1885950b94947d404253e42fc1e143b2a878c` |
+
+### 요세미티 3번 사건 결과 (2026-12-10)
+
+설정은 위 가정과 같고 결과를 보기 전에 정했다. 보고는 10·12·14·16·18시간, 발견 시점은 20시간이다. 아래는 20시간 시점의 변화이며, 변화 = "모델+무전" − "모델만"이다.
+
+| 지표 | greedy 1회 | random 20회 (평균, 최소~최대) |
+| --- | --- | --- |
+| 평균 거리 변화(m) | +2.16 | +3.34 (−2.29 ~ +8.59) |
+| 250 m 안 확률 질량 변화 | +0.0000 | +0.0000 |
+| 500 m 안 확률 질량 변화 | +0.0000 | +0.0000 |
+| 1000 m 안 확률 질량 변화 | +0.0001 | +0.0000 (최대 +0.0001) |
+
+- 모델만 평균 거리는 4440.5 m이고 greedy로 반영하면 4442.7 m이다.
+- greedy 보고 5건은 엘리너 호수, 엘리너 개울, 미겔 초원 소방도로, 키비 개울, 허클베리 트레일이다(반경 500·250·200·200·200 m).
+- random 20회에서는 사전 13곳이 모두 한 번 이상 쓰였다.
+- 입력 SHA-256: grid `a5c9f386d4e9…`, timeline `4c3f4ff4f53e…`, find `d8b03d25b900…`. 사전은 저장소(LF) 기준 `b5a31227…`, Windows 작업 파일(CRLF) 기준 `e1cfa457fe2d…`.
+- 코드 커밋 `f76bb6a`.
+- 결과 파일 SHA-256(실행 컴퓨터 기준, 소수 끝자리는 컴퓨터마다 다를 수 있음):
+
+| 결과 파일(Git 제외) | SHA-256 |
+| --- | --- |
+| yosar-20003861-final-greedy.json | `545374e71a57f2679eb28bd73bb030781a1878ac2d2b1baebe415b5b085b6eaf` |
+| yosar-20003861-final-random20.json | `6d25c399382bc617e9196f8f15cb1c13d48070458c5759478915ac812bf02c37` |
+
+- 해석: 이 사건에서는 무전 반영으로 발견점까지의 평균 거리가 개선되지 않았다(+2~3 m, 무작위 순서에서는 −2.3~+8.6 m). 초기 확률이 넓게 퍼져 있고 발견점이 마지막 확인 위치에서 약 3.6 km 떨어져 있으며, "수색 완료, 이상 없음" 보고는 해당 구역 확률만 낮추기 때문이다. 파이프라인이 끝까지 동작함을 확인한 결과이며 성능 향상의 증거가 아니다. 발견점 파일은 정답이라 저장소에 포함하지 않는다. 모델만 값은 에이전트 500개 기준이라 0.002 단위로만 움직인다. 10시간 보고는 평균 거리를 약 10 m 줄였지만 18시간 이후 보고는 다시 늘렸다. 정식 실행 전에 같은 입력으로 시험 실행을 했고(`data/evaluation/trial/`), 정식 설정은 그 결과를 보고 바꾸지 않았다.
