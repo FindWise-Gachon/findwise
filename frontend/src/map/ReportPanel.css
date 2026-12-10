@@ -1,11 +1,9 @@
-/* ④ 현장 보고 (Figma 157:8535, 157:9176) */
+/* ④ 현장 보고 (Figma 157:8535 보고 작성, 157:8816 승인 대기, 157:9176 처리 후) */
 .report-panel { display: grid; gap: 20px; align-content: start; }
 .report-panel__group { display: grid; gap: 8px; }
 .report-panel__label { margin: 0; font: var(--fw-text-label); color: var(--fw-fg-default); }
 .report-panel__note { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
 .report-panel__start { justify-self: start; }
-.report-panel__location { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 4px 0 12px;
-  border: 1px solid var(--fw-border-default); border-radius: var(--fw-radius-sm); background: var(--fw-bg-panel); font: var(--fw-text-body); font-variant-numeric: tabular-nums; }
 .report-panel__form fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .report-panel__fields { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; align-items: start; }
 .report-panel__textarea .fw-field__control { height: auto; padding-top: 8px; padding-bottom: 8px; align-items: stretch; }
@@ -39,3 +37,68 @@
 .report-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .report-panel__clock { display: grid; gap: 4px; }
 .report-panel__clock-actions { display: flex; gap: 4px; }
+
+/* 보고 작성 */
+.report-panel__label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.report-panel__form { min-width: 0; }
+.report-panel__types { display: flex; width: 100%; }
+.report-panel__types .fw-segmented__item { min-width: 0; }
+.report-panel__types .fw-segmented__item > span { padding-inline: 2px; font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
+.report-panel__card .fw-segmented { display: flex; width: 100%; }
+.report-panel__card .fw-segmented__item { min-width: 0; }
+.report-panel__talk {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px;
+  border: 1px solid var(--fw-border-default); border-radius: var(--fw-radius-md); background: var(--fw-bg-panel);
+  color: var(--fw-fg-default); font: var(--fw-text-body); text-align: left; cursor: pointer; touch-action: none; user-select: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.report-panel__talk:hover:not(:disabled) { background: var(--fw-bg-hover); }
+.report-panel__talk.is-recording { border-color: var(--fw-status-danger-solid); color: var(--fw-status-danger-fg); }
+.report-panel__talk:disabled { cursor: progress; color: var(--fw-fg-muted); }
+.report-panel__talk:focus-visible { outline: 2px solid var(--fw-focus-ring, var(--fw-accent-solid)); outline-offset: 2px; }
+.report-panel__note--danger { color: var(--fw-status-danger-fg); }
+.report-panel__location {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px;
+  border: 1px solid var(--fw-border-default); border-radius: var(--fw-radius-sm); background: var(--fw-bg-subtle);
+  color: var(--fw-fg-default); font: var(--fw-text-body); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer;
+}
+.report-panel__location > svg { flex-shrink: 0; color: var(--fw-fg-muted); }
+.report-panel__location span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-panel__location small { flex-shrink: 0; font: var(--fw-text-caption); color: var(--fw-accent-fg, var(--fw-accent-solid)); }
+.report-panel__location:hover { background: var(--fw-bg-hover); }
+
+/* 승인 기록 카드 */
+.report-panel__heading { margin: 0; display: flex; gap: 6px; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.report-panel__heading span { color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; }
+.report-panel__filter { width: 136px; }
+.report-panel > .report-panel__group > .report-panel__card,
+.report-panel__group > article.report-panel__card { padding: 16px; border: 1px solid var(--fw-border-subtle); border-radius: var(--fw-radius-md); background: var(--fw-bg-panel); }
+.report-panel__card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.report-panel__card-head > div { display: grid; gap: 4px; min-width: 0; }
+.report-panel__card-head strong { font: var(--fw-text-body-strong, var(--fw-text-label)); color: var(--fw-fg-default); }
+.report-panel__badge { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; font: var(--fw-text-caption); white-space: nowrap; }
+.report-panel__badge::before, .report-panel__dot { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.report-panel__dot { width: 8px; height: 8px; }
+.is-pending { color: var(--fw-status-warning-fg); }
+.report-panel__card.is-pending { color: inherit; }
+.is-approved { color: var(--fw-status-success-fg); }
+.is-muted { color: var(--fw-fg-muted); }
+.report-panel__dot.is-approved { color: var(--fw-status-success-solid); }
+.report-panel__dot.is-muted { color: var(--fw-fg-subtle); }
+.report-panel__card .report-panel__original { padding: 0; background: none; }
+.report-panel__facts div { grid-template-columns: 72px minmax(0, 1fr); border-bottom: 0 !important; padding: 4px 0 !important; }
+.report-panel__facts dd { font: var(--fw-text-body) !important; }
+.report-panel__facts.is-review { padding-top: 12px; border-top: 1px solid var(--fw-border-subtle); }
+.report-panel__missing { display: inline-flex; align-items: center; gap: 4px; color: var(--fw-status-danger-fg); }
+.report-panel__review { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--fw-border-subtle); }
+.report-panel__decisions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.report-panel__decisions.is-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.report-panel__decisions .fw-button { padding-inline: 4px; }
+.report-panel__edit { display: grid; gap: 12px; }
+.report-panel__checked { margin: 0; display: inline-flex; align-items: center; gap: 6px; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.report-panel__list > li > button { padding: 12px 4px; border-bottom: 1px solid var(--fw-border-subtle); border-radius: 0; }
+.report-panel__list > li > button .report-panel__item-main { flex: 1; }
+.report-panel__list .report-panel__status { color: var(--fw-fg-default); font: var(--fw-text-label); }
+.report-panel__facts dd { text-align: left; }
+.report-panel__facts div { align-items: baseline; }
+.detail-panel-body .report-panel__facts div { display: grid; grid-template-columns: 76px minmax(0, 1fr); justify-content: start; gap: 8px; }

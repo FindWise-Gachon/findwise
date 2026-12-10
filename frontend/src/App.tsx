@@ -6,6 +6,7 @@ import { useTerrain } from './map/useTerrain'
 import { analysisBlockReason, terrainAvailability } from './map/analysisStatus'
 import { useAnalysisStatus } from './map/useAnalysisStatus'
 import { AnalysisDataStatus } from './map/AnalysisDataStatus'
+import { isClock } from './map/clockInput'
 import { localDateTime, readCase, readyCase, validLocation, type CaseInput } from './map/case'
 import { TerrainPanel } from './map/TerrainPanel'
 import { PointInfo } from './map/PointInfo'
@@ -26,10 +27,12 @@ import { abmFrameMetrics, abmTimelineBounds, isAbmTimeline, demoTimeline, format
 import { timelineDensityMax } from './map/timelineOverlay'
 import { ringGradient } from './map/ringOverlay'
 import { readRingResult, type RingResult } from './map/ring'
-import { ReportArea, ReportPanel, reportFormId, type ReportView } from './map/ReportPanel'
+import { ReportArea, ReportPanel, reportFormId, type RadioDraft, type ReportView, type ReviewInput } from './map/ReportPanel'
+import { changesProbability, missingFields, placedLocation, radioClient, radioEdits, readExtract, readRadioEvent, transcribeAudio, type RadioDecision, type RadioItem } from './map/radio'
+import { useRadioItems } from './map/useRadioItems'
 import { reportEffects } from './map/reportEffect'
 import { searchRecordAtPoint } from './map/reportMap'
-import { emptyReportFields, latestSearchRecord, readReportFields, reportCells, reportDuplicateKey, searchCaseKey, searchRunKey, type NewSearchRecord, type ReportFields, type ReportKind, type ReportRadius, type SearchRecord, type SearchedRecord } from './map/searchRecord'
+import { latestSearchRecord, reportCells, reportDuplicateKey, searchCaseKey, searchRunKey, type NewSearchRecord, type SearchRecord, type SearchedRecord } from './map/searchRecord'
 import { appendSearchRecord, useIncidentMarkers, useSearchRecords } from './map/searchRecordStorage'
 import { IncidentMarkerLayer, IncidentPanel } from './map/IncidentPanel'
 import type { GpsAdoption } from './map/gps'
@@ -54,6 +57,10 @@ import './shell/workspace.css'
 
 const caseStorageKey = regionCaseStorageKey(region.id)
 const pendingMarkerKey = region.id === 'yosemite-valley' ? unassignedMarkerKey : `${unassignedMarkerKey}:${region.id}`
+/** 이벤트 처리기에서 쓰는 현재 시각 */
+const nowIso = () => new Date().toISOString()
+const nowMs = () => Date.now()
+const emptyRadioDraft = (): RadioDraft => ({ type: '자동', text: '', reporter: '', radius: '', time: localDateTime(new Date().toISOString()).slice(0, 16), point: null })
 const modelEndpoint = (model: string) => `${import.meta.env.BASE_URL}api/${model}?region=${region.id}`
 const gridDefinition = gridManifest(analysisGrid)
 const [west, south, east, north] = gridDefinition.projected_extent
@@ -92,7 +99,6 @@ function initialCase(): CaseInput {
 }
 
 type Panel = 'sources' | 'modules' | 'results' | 'measure' | 'candidate' | 'report' | 'history' | null
-type ReportTarget = { timeline: Timeline | null; step: number; point: MapPoint; caseKey: string; kind: ReportKind; sourceMarkerId?: string }
 type MapInteraction = 'locate' | 'measure' | 'report-point' | 'marker-point' | 'candidate-area' | 'terrain-area' | null
 function App() {
   const [settings, setSettings] = useState(readSettings)
@@ -185,15 +191,19 @@ function App() {
   const [analysisTab, setAnalysisTab] = useState<'setup' | 'result' | 'compare'>('setup')
   const [runs, setRuns] = useState<AnalysisRun[]>([])
   const [effectId, setEffectId] = useState('')
-  const [reportKind, setReportKind] = useState<ReportKind>('searched')
-  const [reportDraft, setReportDraft] = useState<ReportTarget | null>(null)
-  const [reportRadius, setReportRadius] = useState<ReportRadius>(100)
+  const [radioDraft, setRadioDraft] = useState<RadioDraft>(() => emptyRadioDraft())
+  const [radioItems, updateRadioItems] = useRadioItems(reportCaseKey)
+  const [radioReviewer, setRadioReviewer] = useState('')
+  const [radioPick, setRadioPick] = useState<string | null>(null)
+  const [radioPicked, setRadioPicked] = useState<{ id: string; point: MapPoint } | null>(null)
+  const [transcribing, setTranscribing] = useState(false)
+  const [radioError, setRadioError] = useState('')
+  const [lastAudio, setLastAudio] = useState<Blob | null>(null)
   const [reportRun, setReportRun] = useState<{ timeline: Timeline; key: string } | null>(null)
-  const [reportFields, setReportFields] = useState<ReportFields>(emptyReportFields)
   const [selectedReportId, setSelectedReportId] = useState('')
   const [reportRecordsVisible, setReportRecordsVisible] = useState(true)
   useEffect(() => {
-    if (!timeline?.abmPreview) return
+    if (!isAbmTimeline(timeline) || !timeline) return
     let active = true
     void searchRunKey(analysisGrid.id, timeline).then(key => {
       if (active) setReportRun({ timeline, key })
@@ -239,7 +249,7 @@ function App() {
     setCandidates(previous => previous.length < candidateLimit ? [...previous, area] : previous)
     setSelectedCandidateId(area.id)
     setCandidateCorner(null); setInteraction(null); setPanel('candidate')
-  }, [candidateCorner])
+  }, [candidateCorner, setCandidates, setSelectedCandidateId, setInteraction, setPanel])
   const [measurements, setMeasurements] = useState<Measurement[]>([])
   const [selectedMeasure, setSelectedMeasure] = useState<number | null>(null)
   const [measureVisible, setMeasureVisible] = useState(true)
@@ -255,7 +265,7 @@ function App() {
       const active = previous.find(item => item.id === selectedMeasure) ?? previous.at(-1)
       return previous.map(item => item === active ? { ...item, points: appendMeasurePoint(item.points, point) } : item)
     })
-  }, [selectedMeasure])
+  }, [selectedMeasure, setMeasurements])
   const undoMeasure = () => setMeasurements(previous => previous.map(item => item.id === measureId
     ? { ...item, points: item.points.slice(0, -1) } : item))
   const startMeasure = (fresh: boolean) => {
@@ -277,7 +287,7 @@ function App() {
   }
   const setTerrainDrawing = useCallback((drawing: boolean) => {
     setInteraction(previous => drawing ? 'terrain-area' : previous === 'terrain-area' ? null : previous)
-  }, [])
+  }, [setInteraction])
   const closeTerrain = () => { setTerrainOpen(false); setTerrainDrawing(false) }
   const [mapInstance, setMapInstance] = useState<MapInstance | null>(null)
   const map = useRef<MapInstance | null>(null)
@@ -300,11 +310,11 @@ function App() {
     setPlayingTimeline(false)
     setCompareOpen(false)
     setPanel(null); setPointOpen(false); setInteraction(null); setPendingLocation(null); setLayersOpen(false); setTerrainOpen(true)
-  }, [])
+  }, [setPanel, setPointOpen, setInteraction])
   const inspectPoint = useCallback(() => {
     setPlayingTimeline(false)
     setInteraction(null); setPointOpen(true); setPanel(null); setTerrainOpen(false); setLayersOpen(false)
-  }, [])
+  }, [setInteraction, setPointOpen, setPanel])
   const pickLocation = () => {
     cancelPreview()
     setPointOpen(false); setTerrainOpen(false); setLayersOpen(false); setDistanceMessage('')
@@ -346,7 +356,7 @@ function App() {
     }
     cancelPreview()
     setPendingLocation(start); setInteraction(null); setTerrainOpen(false); setPointOpen(true); setPanel(null); setDistanceMessage('')
-  }, [cancelPreview])
+  }, [cancelPreview, setInteraction, setPointOpen, setPanel])
   const runDistance = () => {
     if (pendingLocation) {
       setDistanceMessage('새로 선택한 위치를 먼저 확정해 주세요.')
@@ -401,8 +411,6 @@ function App() {
       setBaseline(null)
       setTimelineStep(0)
       setResultCase('')
-      setReportDraft(null)
-      setReportFields(emptyReportFields)
       setReportMessage('')
     }
     openPanel('modules')
@@ -541,14 +549,13 @@ function App() {
     timeline && !timeline.synthetic && timeline.terrainRevision && !terrain.document ? '계산에 사용한 지형 버전을 확인하려면 자료를 연결해 주세요.' :
     timeline && !timeline.synthetic && !isAbmTimeline(timeline) && !timeline.terrainRevision ? '이 결과에는 적용한 이동 조건 버전이 없습니다.' : ''
   const reportRunKey = reportRun?.timeline === timeline ? reportRun?.key ?? '' : ''
-  const reportAvailable = searchRecords.ready && Boolean(reportCaseKey) && (reportKind === 'blocked' ||
-    Boolean(timeline?.abmPreview && frame && !resultNotice && reportRunKey && import.meta.env.DEV))
-  const activeDraft = reportDraft && reportDraft.caseKey === reportCaseKey && reportDraft.kind === reportKind &&
-    (reportKind === 'blocked' || reportDraft.sourceMarkerId || (reportDraft.timeline === timeline && reportDraft.step === timelineStep)) ? reportDraft : null
+  /** 수색 완료·흔적 발견은 지금 보고 있는 ABM 시점의 셀 값에 반영한다. 반영할 수 없으면 그 이유 */
+  const radioAbmNote = !isAbmTimeline(timeline) || !frame ? '분석에서 ABM 결과를 연 뒤 승인하면 지금 시점의 확률에 반영합니다.'
+    : resultNotice ? '분석 결과가 오래됐습니다. 다시 계산한 뒤 승인해 주세요.'
+    : !reportRunKey ? '분석 결과를 확인하는 중입니다.' : ''
   const reportsForStep = reportRunKey && frame ? searchRecords.records.filter((report): report is SearchedRecord =>
     report.kind === 'searched' && report.runKey === reportRunKey && report.stepSeconds === frame.elapsed_seconds) : []
   const selectedRecord = searchRecords.records.find(record => record.id === selectedReportId) ?? searchRecords.records[0]
-  const sourceMarker = incident.markers.find(marker => marker.id === selectedRecord?.sourceMarkerId)
   const displayTimeline = useMemo(() => {
     if (!timeline || !reportRunKey || !searchRecords.records.some(record => record.kind === 'searched' && record.runKey === reportRunKey)) return timeline
     const frames = timeline.frames.map(item => {
@@ -586,20 +593,6 @@ function App() {
   const candidateEffects = useMemo(() => candidateStale || !frame || !reportRunKey ? [] :
     reportEffects(searchRecords.records, reportRunKey, frame.elapsed_seconds, frame.cells),
   [candidateStale, frame, reportRunKey, searchRecords.records])
-  const effectStep = !candidateStale && reportRunKey && selectedRecord?.kind === 'searched' && selectedRecord.runKey === reportRunKey
-    ? timeline?.frames.findIndex(item => item.elapsed_seconds === selectedRecord.stepSeconds) ?? -1 : -1
-  const effectFrame = effectStep === timelineStep ? frame : timeline?.frames[effectStep]
-  const hasSelectedEffect = useMemo(() => Boolean(selectedRecord && effectFrame &&
-    (effectFrame === frame ? candidateEffects :
-      reportEffects(searchRecords.records, reportRunKey, effectFrame.elapsed_seconds, effectFrame.cells))
-      .some(effect => effect.report.id === selectedRecord.id)),
-  [selectedRecord, effectFrame, frame, candidateEffects, reportRunKey, searchRecords.records])
-  const showRecordEffect = () => {
-    if (!selectedRecord || !hasSelectedEffect) return
-    setTimelineStep(effectStep)
-    setEffectId(selectedRecord.id)
-    openPanel('candidate')
-  }
   const openEffectRecord = (id: string) => {
     setSelectedReportId(id)
     setReportView('records')
@@ -625,89 +618,164 @@ function App() {
   const areaProbabilities = useMemo(() => Object.fromEntries(candidates.map(area =>
     [area.id, candidateSource ? candidateMass(analysisGrid, area, candidateSource.probability) : null])), [candidates, candidateSource])
   const chooseReportPoint = useCallback((point: MapPoint) => {
-    if (!reportCaseKey || !validLocation(analysisGrid, point)) {
-      setReportMessage('분석 범위 안에서 중심을 선택해 주세요.')
+    if (!validLocation(analysisGrid, point)) {
+      setReportMessage('분석 범위 안에서 위치를 찍어 주세요.')
       return
     }
-    setReportDraft(previous => ({
-      timeline, step: timelineStep, point, caseKey: reportCaseKey, kind: reportKind,
-      sourceMarkerId: previous?.caseKey === reportCaseKey && previous.kind === reportKind ? previous.sourceMarkerId : undefined,
-    }))
+    if (radioPick && radioPick !== 'draft') setRadioPicked({ id: radioPick, point })
+    else setRadioDraft(previous => ({ ...previous, point }))
     setReportMessage('')
-    setReportView('entry')
+    setRadioPick(null)
     setInteraction(null)
     setPanel('report')
-  }, [timeline, timelineStep, reportCaseKey, reportKind])
-  const startReport = () => {
-    if (!reportAvailable) return
-    setReportMessage('')
-    setPointOpen(false); setTerrainOpen(false); setPanel(null); setLayersOpen(false)
+  }, [radioPick, setReportMessage, setRadioDraft, setInteraction, setPanel])
+  const radioApi = useMemo(() => radioClient(`${import.meta.env.BASE_URL}api/radio?region=${region.id}`, gridDefinition), [])
+  const startRadioPick = (target: string) => {
+    setRadioPick(target)
+    setReportMessage(''); setRadioError('')
+    setPointOpen(false); setTerrainOpen(false); setLayersOpen(false)
     setInteraction('report-point')
   }
-  const approveReport = async (approvedAtUtc: string) => {
-    if (!reportAvailable || !activeDraft || reportRequest.current) return
-    const fields = readReportFields(reportFields)
-    if (!fields) { setReportMessage('무전 내용, 현장 시각, 검토자와 승인 근거를 확인해 주세요.'); return }
-    const target = activeDraft
-    if (reportKind === 'searched' && (!frame || !timeline ||
-        Date.parse(fields.searchedAtUtc) > timeline.lastSeenMs + frame.elapsed_seconds * 1000)) {
-      setReportMessage('수색 시각 이후의 ABM 시점을 선택해 주세요.')
-      return
-    }
-    const duplicateKey = reportDuplicateKey(fields.searchedAtUtc, fields.rawText)
-    if (searchRecords.records.some(record => record.duplicateKey === duplicateKey)) {
-      setReportMessage('같은 시각과 원문의 보고가 이미 승인됐습니다.')
-      return
-    }
-    const id = crypto.randomUUID()
-    const radius = reportRadius
-    const base = { version: 1 as const, id, caseKey: reportCaseKey, duplicateKey,
-      ...fields, approvedAtUtc, point: target.point, radius,
-      ...(target.sourceMarkerId ? { sourceMarkerId: target.sourceMarkerId } : {}) }
-    reportRequest.current = true
-    setReportPending(true)
-    setReportMessage('')
+  const transcribe = async (audio: Blob) => {
+    if (transcribing) return
+    setLastAudio(audio)
+    setTranscribing(true); setRadioError(''); setReportMessage('')
     try {
-      let record: NewSearchRecord
-      let expectedHead: string | undefined
-      let message: string
-      if (reportKind === 'blocked') {
-        record = { ...base, kind: 'blocked' }
-        message = '승인된 진입 불가 보고를 기록에 저장했습니다.'
-      } else {
-        if (!frame) return
-        const latest = latestSearchRecord(reportsForStep, reportRunKey, frame.elapsed_seconds)
-        const cells = latest?.cells ?? frame.cells
-        const response = await fetch(modelEndpoint('report'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event_id: id, status: '승인', point: toProjected(analysisGrid, target.point),
-            radius_m: radius, cells, applied_ids: reportsForStep.map(report => report.id) }),
-        })
-        const payload = await response.json()
-        if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : '현장 보고를 반영하지 못했습니다.')
-        const adjusted = reportCells(payload?.cells, analysisGrid.rows * analysisGrid.columns)
-        if (payload?.event_id !== id || typeof payload?.changed !== 'boolean' || !adjusted || adjusted.length !== cells.length ||
-            adjusted.some((cell, index) => cell[0] !== cells[index][0])) throw new Error('보고 반영 결과를 확인해 주세요.')
-        record = { ...base, kind: 'searched', runKey: reportRunKey, stepSeconds: frame.elapsed_seconds, changed: payload.changed, cells: adjusted }
-        expectedHead = latest?.id
-        message = payload.changed ? '승인된 수색 기록을 저장하고 지도에 반영했습니다.' : '승인된 수색 기록을 저장했습니다. 이 시점의 확률은 그대로입니다.'
-      }
-      const saved = await appendSearchRecord(record, expectedHead, analysisGrid)
-      searchRecords.acceptSaved(reportCaseKey, saved)
-      setSelectedReportId(id)
-      setReportView('records')
-      setReportFields(emptyReportFields)
-      setReportDraft(previous => previous === target ? null : previous)
-      setReportRecordsVisible(true)
-      if (reportKind === 'searched') setShowAdjusted(true)
-      setReportMessage(message)
+      const { text, warnings } = await transcribeAudio(`${import.meta.env.BASE_URL}api/transcribe`, audio)
+      setRadioDraft(previous => ({ ...previous, text }))
+      if (warnings.length) setReportMessage(warnings.join(' '))
     } catch (error) {
-      searchRecords.refresh()
-      setReportMessage(error instanceof Error ? error.message : '현장 보고를 반영하지 못했습니다.')
+      setRadioError(error instanceof Error ? error.message : '녹음을 글자로 바꾸지 못했습니다.')
+    } finally {
+      setTranscribing(false)
+    }
+  }
+  /** 보고 작성 → 서버가 무전을 해석(extract)해 승인 대기 보고를 만든다. 아직 지도·확률에는 반영하지 않는다 */
+  const submitRadio = async () => {
+    const text = radioDraft.text.trim()
+    if (reportRequest.current || !reportCaseKey || !text) return
+    const time = new Date(radioDraft.time)
+    if (!isClock(radioDraft.time.slice(11, 16)) || !Number.isFinite(time.getTime())) { setRadioError('시각을 16:12처럼 입력해 주세요.'); return }
+    if (time.getTime() > nowMs() + 60_000) { setRadioError('아직 오지 않은 시각입니다. 시각을 확인해 주세요.'); return }
+    reportRequest.current = true
+    setReportPending(true); setRadioError(''); setReportMessage('')
+    try {
+      const reportId = `r-${crypto.randomUUID().slice(0, 8)}`
+      const received = { reporter: radioDraft.reporter.trim(), time: time.toISOString(), rawText: text, receivedAt: nowIso() }
+      const payload = await radioApi({ action: 'extract', text, report_id: reportId, reporter: received.reporter, time: received.time,
+        ...(caseInput.start ? { reference_point: toProjected(analysisGrid, caseInput.start) } : {}) })
+      let { items, warnings } = readExtract(payload, received)
+      if (!items.length && radioDraft.type !== '자동') {
+        const event = { event_id: `${reportId}-0`, type: radioDraft.type, location: {}, confidence: '보통' as const, note: '', status: '승인 대기' as const }
+        items = [{ id: event.event_id, reportId, ...received, event, missing: missingFields(event) }]
+      }
+      if (!items.length) throw new Error(warnings[0] ?? '무전에서 보고를 찾지 못했습니다. 보고 유형을 골라 다시 올려 주세요.')
+      const radius = Number(radioDraft.radius) || undefined
+      const point = radioDraft.point
+      const added = items.map(item => {
+        let event = item.event
+        if (radioDraft.type !== '자동') event = { ...event, type: radioDraft.type }
+        if (point) event = { ...event, location: placedLocation(analysisGrid, point, event.location) }
+        if (radius) event = { ...event, location: { ...event.location, radius_m: radius } }
+        // 사람이 위치를 정해 줬으면 서버가 "위치 불명"으로 둔 보고도 승인 대기로 되돌린다. 반영은 여전히 승인 뒤에만 한다.
+        if (event.status === '기록만' && point && !missingFields(event).length) event = { ...event, status: '승인 대기' }
+        return { ...item, event, missing: missingFields(event), ...(radioDraft.sourceMarkerId ? { sourceMarkerId: radioDraft.sourceMarkerId } : {}) }
+      })
+      updateRadioItems(previous => [...added, ...previous])
+      setRadioDraft(emptyRadioDraft())
+      setLastAudio(null)
+      setReportView('records')
+      setReportMessage(`보고 ${added.length}건을 승인 대기에 올렸습니다.${warnings.length ? ` ${warnings.join(' ')}` : ''}`)
+    } catch (error) {
+      setRadioError(error instanceof Error ? error.message : '무전 보고를 올리지 못했습니다.')
     } finally {
       reportRequest.current = false
       setReportPending(false)
     }
+  }
+  /** 승인 대기 보고 처리. 승인·수정 후 승인만 지도와 확률에 반영하고, 기록만은 서버를 거치지 않고 기록한다 */
+  const reviewRadio = async (item: RadioItem, decision: RadioDecision, input: ReviewInput) => {
+    const reviewer = input.reviewer.trim()
+    const reason = input.reason.trim()
+    if (reportRequest.current || !reviewer || !reportCaseKey) return
+    const at = nowIso()
+    const time = decision === '수정' && input.time ? new Date(input.time) : new Date(item.time)
+    if (!Number.isFinite(time.getTime()) || time.toISOString() > at) { setRadioError('보고 시각을 확인해 주세요.'); return }
+    const done = (review: RadioItem['review'], event = item.event) => {
+      updateRadioItems(previous => previous.map(entry => entry.id === item.id ? { ...entry, time: time.toISOString(), event, missing: [], review } : entry))
+      setRadioPicked(previous => previous?.id === item.id ? null : previous)
+      setSelectedReportId(item.id)
+    }
+    if (decision === '기록만') {
+      done({ decision, reviewer, reason, at, effect: '지도·확률에 반영하지 않음' }, { ...item.event, status: '기록만' })
+      setRadioError(''); setReportMessage('기록만 남겼습니다. 지도와 확률은 그대로입니다.')
+      return
+    }
+    const target = decision === '수정' && input.event ? input.event : item.event
+    const edits = decision === '수정' ? radioEdits(item.event, target) : undefined
+    const serverDecision = decision === '수정' && edits && !Object.keys(edits).length ? '승인' : decision
+    if (serverDecision === '승인' && item.event.status !== '승인 대기') { setRadioError('위치나 유형을 고친 뒤 수정해서 승인해 주세요.'); return }
+    const needsCells = decision !== '거절' && changesProbability(target.type)
+    if (needsCells && (radioAbmNote || !frame)) { setRadioError(radioAbmNote || 'ABM 결과의 시점을 골라 주세요.'); return }
+    const latest = needsCells && frame ? latestSearchRecord(reportsForStep, reportRunKey, frame.elapsed_seconds) : undefined
+    const cells = needsCells && frame ? latest?.cells ?? frame.cells : null
+    reportRequest.current = true
+    setReportPending(true); setRadioError(''); setReportMessage('')
+    try {
+      const payload = await radioApi({ action: 'review', event: item.event, decision: serverDecision, reviewer, reason, at,
+        ...(serverDecision === '수정' ? { edits } : {}),
+        ...(cells ? { cells, applied_ids: reportsForStep.map(report => report.eventId ?? report.id) } : {}) })
+      const event = readRadioEvent(payload.event)
+      if (!event) throw new Error('보고 처리 결과를 확인해 주세요.')
+      const applied = payload.applied === true
+      let effect = decision === '거절' ? '반영하지 않음' : typeof payload.reason === 'string' && payload.reason && !applied ? payload.reason : '지도에 기록'
+      let recordId: string | undefined
+      const { x, y, lon, lat, radius_m: radius } = event.location
+      const point: MapPoint | null = Number.isFinite(lon) && Number.isFinite(lat) ? [lon!, lat!]
+        : Number.isFinite(x) && Number.isFinite(y) ? toLngLat(analysisGrid, [x!, y!]) : null
+      if (decision !== '거절' && applied && point && validLocation(analysisGrid, point)) {
+        recordId = crypto.randomUUID()
+        const searchedAtUtc = time.toISOString()
+        const base = { version: 1 as const, id: recordId, caseKey: reportCaseKey, duplicateKey: reportDuplicateKey(searchedAtUtc, item.rawText, item.id),
+          rawText: item.rawText, searchedAtUtc, approvedAtUtc: at, reviewer, reason: reason || decision, point,
+          radius: radius ?? (event.type === '흔적 발견' ? 50 : 100), eventId: item.id, eventType: event.type,
+          ...(item.sourceMarkerId ? { sourceMarkerId: item.sourceMarkerId } : {}) }
+        let record: NewSearchRecord
+        if (needsCells && cells && frame) {
+          const adjusted = reportCells(payload.cells, analysisGrid.rows * analysisGrid.columns)
+          if (!adjusted || adjusted.length !== cells.length || adjusted.some((cell, index) => cell[0] !== cells[index][0])) throw new Error('보고 반영 결과를 확인해 주세요.')
+          const changed = payload.changed === true
+          record = { ...base, kind: 'searched', runKey: reportRunKey, stepSeconds: frame.elapsed_seconds, changed, cells: adjusted }
+          effect = changed ? areaChange(cells, adjusted) ?? `확인 후 ${elapsed} 확률에 반영` : `확률 변화 없음 (확인 후 ${elapsed})`
+        } else {
+          record = { ...base, kind: 'blocked' }
+        }
+        const saved = await appendSearchRecord(record, needsCells ? latest?.id : undefined, analysisGrid)
+        searchRecords.acceptSaved(reportCaseKey, saved)
+        setReportRecordsVisible(true)
+        if (needsCells) setShowAdjusted(true)
+      } else if (decision !== '거절' && !point) {
+        effect = '기록 (위치 없음)'
+      }
+      done({ decision, reviewer, reason, at, effect, ...(recordId ? { recordId } : {}) }, event)
+      setReportMessage(decision === '거절' ? '거절했습니다.' : `${event.status} · ${effect}`)
+    } catch (error) {
+      searchRecords.refresh()
+      setRadioError(error instanceof Error ? error.message : '보고를 처리하지 못했습니다.')
+    } finally {
+      reportRequest.current = false
+      setReportPending(false)
+    }
+  }
+  /** 반영 전후로 확률이 가장 많이 바뀐 수색 구역 한 줄 (Figma: 동쪽 계곡 32.0% → 18.0%) */
+  const areaChange = (before: SearchedRecord['cells'], after: SearchedRecord['cells']) => {
+    let best: { name: string; from: number; to: number } | null = null
+    for (const area of candidates) {
+      const from = candidateMass(analysisGrid, area, { kind: 'sparse', cells: before })
+      const to = candidateMass(analysisGrid, area, { kind: 'sparse', cells: after })
+      if (Math.abs(to - from) > 1e-6 && (!best || Math.abs(to - from) > Math.abs(best.to - best.from))) best = { name: areaName(area), from, to }
+    }
+    return best ? `${best.name} ${(best.from * 100).toFixed(1)}% → ${(best.to * 100).toFixed(1)}%` : null
   }
   const focusReport = (record: SearchRecord) => {
     setSelectedReportId(record.id)
@@ -720,7 +788,7 @@ function App() {
     if (!id) return false
     setSelectedReportId(id); setReportView('records'); setReportMessage(''); setPointOpen(false); setTerrainOpen(false); setPanel('report'); setLayersOpen(false)
     return true
-  }, [reportRecordsVisible])
+  }, [reportRecordsVisible, setSelectedReportId, setReportView, setReportMessage, setPointOpen, setPanel])
   const selectIncidentMarker = useCallback((id: string) => {
     setMarkerDraft(null)
     setMarkerError(null)
@@ -732,7 +800,7 @@ function App() {
     setTerrainOpen(false)
     setLayersOpen(false)
     setPanel('modules')
-  }, [])
+  }, [setReportMessage, setCaseTab, setPointOpen, setPanel])
   const focusIncidentPoint = (point: MapPoint) => {
     map.current?.easeTo({ center: point, zoom: Math.max(zoom, 15.5), duration: 350 })
   }
@@ -746,7 +814,7 @@ function App() {
     setInteraction(null)
     setCaseTab('flow')
     setPanel('modules')
-  }, [markerCaseKey])
+  }, [markerCaseKey, setInteraction, setCaseTab, setPanel])
   const startMarker = () => {
     if (!incident.ready || markerRequest.current) return
     openPanel(null)
@@ -801,17 +869,14 @@ function App() {
       return
     }
     setPendingLocation(null)
-    setReportDraft(null)
-    setReportFields(emptyReportFields)
     setBaseline(null)
     openAnalysis('abm')
     map.current?.easeTo({ center: marker.point, zoom: 14, duration: 400 })
   }
   const startReportFromMarker = (marker: IncidentMarker) => {
-    if (reportRequest.current || !reportCaseKey || !validLocation(analysisGrid, marker.point)) return
-    setReportKind('searched')
-    setReportDraft({ timeline, step: timelineStep, point: marker.point, caseKey: marker.caseKey, kind: 'searched', sourceMarkerId: marker.id })
-    setReportFields({ ...emptyReportFields, rawText: marker.note, searchedAt: localDateTime(marker.atUtc).slice(0, 16) })
+    if (!reportCaseKey || !validLocation(analysisGrid, marker.point)) return
+    setRadioDraft({ ...emptyRadioDraft(), type: '수색 완료', text: marker.note, time: localDateTime(marker.atUtc).slice(0, 16),
+      point: marker.point, sourceMarkerId: marker.id })
     setReportMessage('')
     setReportView('entry')
   }
@@ -897,7 +962,9 @@ function App() {
   }
   const analysisHeadline = timeline ? `${timeline.synthetic ? '예제' : isAbmTimeline(timeline) ? 'ABM' : '시간별'} 결과, 확인 후 ${elapsed}${resultNotice ? ' · 다시 계산 필요' : ''}`
     : ring ? `Ring 결과${resultNotice ? ' · 다시 계산 필요' : ''}` : distanceRun ? '거리 순위 결과' : '모델을 골라 실행하세요'
-  const reportHeadline = `승인 ${searchRecords.records.length}건${reportsForStep.length ? `, 이 시점 반영 ${reportsForStep.length}건` : ''}`
+  const radioWaiting = radioItems.filter(item => !item.review).length
+  const radioApproved = radioItems.filter(item => item.review && (item.review.decision === '승인' || item.review.decision === '수정')).length
+  const reportHeadline = radioWaiting ? `승인 대기 ${radioWaiting}건, 승인 ${radioApproved}건` : `승인 대기 0건, 처리 ${radioItems.length}건`
   const areaHeadline = candidates.length
     ? `${candidates.length}개 구역${candidateSource ? `, ${ring ? 'Ring' : `확인 후 ${elapsed}`} 기준` : ''}`
     : '지도에서 수색할 구역을 그리세요'
@@ -1049,7 +1116,7 @@ function App() {
         onCancel={() => { setCaseTab('flow'); openPanel('modules') }}>{markerError?.message || '단서를 남길 위치를 누르세요'}</ModeBanner></div>}
       {interaction === 'report-point' && <div className="fw-map-mode"><ModeBanner icon={ClipboardCheck} hint="Esc 취소"
         onCancel={() => { setInteraction(null); setPanel('report') }}>
-        {reportMessage || (reportKind === 'searched' ? '수색을 마친 구역의 중심을 누르세요' : '진입이 어려운 구역의 중심을 누르세요')}</ModeBanner></div>}
+        {reportMessage || (radioPick === 'draft' ? '무전 보고 위치를 누르세요' : '보고 위치를 정할 곳을 누르세요')}</ModeBanner></div>}
       {pointOpen && (pendingLocation || caseInput.start) && <PointInfo
         point={(pendingLocation ?? caseInput.start)!} pending={Boolean(pendingLocation)}
         lastSeenUtc={caseInput.lastSeenUtc} terrain={terrain.document}
@@ -1097,9 +1164,9 @@ function App() {
     {comparison && <CandidateLayer map={baselineMap} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={detailCandidate?.id} corner={null} />}
     <IncidentMarkerLayer map={mapInstance} markers={incident.markers} selected={selectedMarker?.id}
       visible={markersVisible} interactive={!interaction && !comparison} onSelect={selectIncidentMarker} />
-    <ReportArea map={mapInstance} point={panel === 'report' && reportView === 'entry' && reportAvailable ? activeDraft?.point ?? null : null}
-      radius={reportRadius} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
-    {comparison && <ReportArea map={baselineMap} point={null} radius={reportRadius} records={searchRecords.records} visible={reportRecordsVisible} />}
+    <ReportArea map={mapInstance} point={panel === 'report' ? reportView === 'entry' ? radioDraft.point : radioPicked?.point ?? null : null}
+      radius={Number(radioDraft.radius) || 100} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
+    {comparison && <ReportArea map={baselineMap} point={null} radius={100} records={searchRecords.records} visible={reportRecordsVisible} />}
     {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : panel === 'report' ? reportHeadline : panel === 'results' ? analysisHeadline : undefined}
       onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body"
       tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
@@ -1107,7 +1174,7 @@ function App() {
         : panel === 'results' ? <Tabs id="analysis" label="분석 화면" value={analysisTab} onChange={setAnalysisTab}
           tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} />
         : panel === 'report' ? <Tabs id="report" label="현장 보고 화면" value={reportView} onChange={view => { setReportView(view); setReportMessage('') }}
-          tabs={[{ value: 'entry', label: '보고 작성' }, { value: 'records', label: '승인 기록' }]} /> : undefined}
+          tabs={[{ value: 'entry', label: '보고 작성' }, { value: 'records', label: radioWaiting ? `승인 기록 ${radioWaiting}` : '승인 기록' }]} /> : undefined}
       footer={panel === 'modules' && caseTab === 'info' ? <Button key="case-run" variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
         onClick={() => openAnalysis()}>분석 실행</Button>
         : panel === 'results' && analysisTab === 'setup' && import.meta.env.DEV
@@ -1116,9 +1183,9 @@ function App() {
           ? resultNotice ? <Button key="analysis-rerun" variant="primary" disabled={Boolean(previewRunning) || (Boolean(ring || timeline?.abmPreview) && !analysisRun.canRun)} onClick={rerunAnalysis}>다시 계산</Button>
           : (ring || isAbmTimeline(timeline)) ? <Button key="analysis-area" variant="primary" onClick={startCandidate}>구역 그리기</Button> : undefined
         : panel === 'candidate' ? <Button key="area-report" variant="primary" onClick={() => { setReportView('entry'); openPanel('report') }}>보고 작성</Button>
-        : panel === 'report' && reportView === 'entry' && reportAvailable && activeDraft?.point
-          ? <Button key="report-submit" variant="primary" type="submit" form={reportFormId} disabled={reportPending}>
-            {reportPending ? '저장 중…' : reportKind === 'searched' ? '승인하고 반영' : '승인하고 기록'}</Button> : undefined}>
+        : panel === 'report' && reportView === 'entry'
+          ? <Button key="report-submit" variant="primary" type="submit" form={reportFormId} disabled={reportPending || transcribing || !radioDraft.text.trim() || !reportCaseKey}>
+            {reportPending ? '해석 중…' : '올리기'}</Button> : undefined}>
       {panel === 'modules' && caseTab === 'info' && <TabPanel tabsId="case" value="info">
         <CaseInfo input={caseInput} pendingLocation={Boolean(pendingLocation)} markers={incident.markers} markersReady={incident.ready}
           message={distanceMessage} error={caseSaveError} onCoordinates={chooseLocation} onPick={pickLocation} onInfo={inspectPoint}
@@ -1136,17 +1203,14 @@ function App() {
         effects={candidateEffects} effectId={effectId} onEffect={setEffectId} onAnalysis={() => openAnalysis()}
         navigation={candidateSource && isAbmTimeline(timeline) && timeline ? { index: timelineStep, count: timeline.frames.length, onStep: selectTimelineStep } : undefined}
         visible={candidateVisible} onStart={startCandidate} onToggle={() => setCandidateVisible(previous => !previous)} />}
-      {panel === 'report' && <TabPanel tabsId="report" value={reportView}><ReportPanel view={reportView}
-        sourceNote={activeDraft?.sourceMarkerId ? '지도 마커의 위치·시각·메모를 가져왔습니다. 수색 내용·반경·승인 근거를 확인하세요.' : undefined}
-        onSourceMarker={sourceMarker ? () => selectIncidentMarker(sourceMarker.id) : undefined}
-        kind={reportKind} available={reportAvailable} point={activeDraft?.point ?? null} radius={reportRadius}
-        elapsed={elapsed} radii={reportsForStep.map(report => report.radius)} adjusted={showAdjusted} pending={reportPending} message={reportMessage}
-        fields={reportFields} records={searchRecords.records} selected={selectedRecord} visible={reportRecordsVisible}
-        storageError={searchRecords.error || (reportRun?.timeline === timeline && reportRun?.key === '' ? '분석 실행을 식별하지 못했습니다.' : '')}
-        onAnalysis={kind => openAnalysis(kind === 'searched' ? 'abm' : undefined)}
-        onShowEffect={hasSelectedEffect ? showRecordEffect : undefined} onFields={setReportFields} onSelect={setSelectedReportId} onFocus={focusReport}
-        onKind={kind => { setReportKind(kind); setReportDraft(null); setReportMessage('') }} onVisibility={() => setReportRecordsVisible(previous => !previous)}
-        onPick={startReport} onRadius={setReportRadius} onToggle={() => setShowAdjusted(previous => !previous)} onApprove={approveReport} /></TabPanel>}
+      {panel === 'report' && <TabPanel tabsId="report" value={reportView}><ReportPanel view={reportView} draft={radioDraft} items={radioItems}
+        records={searchRecords.records} reviewer={radioReviewer} busy={reportPending} transcribing={transcribing} message={reportMessage}
+        error={!reportCaseKey ? '마지막 확인 위치와 시각을 먼저 정해 주세요. 보고는 사건마다 저장합니다.' : radioError || searchRecords.error}
+        abmNote={radioAbmNote} picked={radioPicked} selectedId={selectedReportId}
+        onDraft={setRadioDraft} onSubmit={() => { void submitRadio() }} onPickDraft={() => startRadioPick('draft')}
+        onAudio={audio => { void transcribe(audio) }} onRetranscribe={lastAudio ? () => { void transcribe(lastAudio) } : undefined}
+        onReviewer={setRadioReviewer} onReview={(item, decision, input) => { void reviewRadio(item, decision, input) }}
+        onPickItem={id => startRadioPick(id)} onSelect={setSelectedReportId} onFocus={focusReport} /></TabPanel>}
       {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup">
         {timelineError && <Callout tone="danger" title="결과를 불러오지 못했습니다" role="alert" className="analysis-alert">{timelineError}</Callout>}
         <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onCase={() => { setCaseTab('info'); setPanel('modules') }}

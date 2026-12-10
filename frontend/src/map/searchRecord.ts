@@ -4,7 +4,9 @@ import type { Timeline } from './timeline.ts'
 import { isUtc } from './gps.ts'
 
 export const reportRadii = [50, 100, 200, 300] as const
-export type ReportRadius = typeof reportRadii[number]
+/** 무전 보고는 50~3000 m 사이 아무 반경이나 올 수 있다 (서버 MAX_RADIUS_M) */
+export type ReportRadius = number
+export const validReportRadius = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 3000
 export type ReportFields = { rawText: string; searchedAt: string; reviewer: string; reason: string }
 export const emptyReportFields: ReportFields = { rawText: '', searchedAt: '', reviewer: '', reason: '' }
 
@@ -24,6 +26,10 @@ type ApprovedReport = {
   point: [number, number]
   radius: ReportRadius
   sourceMarkerId?: string
+  /** 무전 보고 이벤트 id. 한 무전에 여러 보고가 들어 있어도 따로 저장한다 */
+  eventId?: string
+  /** 무전 보고 유형 (흔적 발견, 위험 요소 등). 없으면 kind대로 */
+  eventType?: string
 }
 export type SearchedRecord = ApprovedReport & {
   kind: 'searched'
@@ -45,8 +51,9 @@ export function searchCaseKey(gridId: string, input: CaseInput) {
   return JSON.stringify([gridId, original?.point ?? input.start, original?.atUtc ?? new Date(input.lastSeenUtc).toISOString()])
 }
 
-export function reportDuplicateKey(searchedAtUtc: string, rawText: string) {
-  return JSON.stringify([searchedAtUtc, rawText.normalize('NFC').trim().replace(/\s+/g, ' ')])
+export function reportDuplicateKey(searchedAtUtc: string, rawText: string, eventId?: string) {
+  const key = [searchedAtUtc, rawText.normalize('NFC').trim().replace(/\s+/g, ' ')]
+  return JSON.stringify(eventId ? [...key, eventId] : key)
 }
 
 export function readReportFields(fields: ReportFields) {
@@ -88,8 +95,10 @@ export function readSearchRecords(value: unknown[], grid: GridSpec, caseKey: str
         typeof record.reason !== 'string' || !record.reason.trim() || record.reason.length > 1000 ||
         (record.sourceMarkerId !== undefined && (typeof record.sourceMarkerId !== 'string' || !record.sourceMarkerId)) ||
         !isUtc(record.searchedAtUtc) || !isUtc(record.approvedAtUtc) || record.searchedAtUtc > record.approvedAtUtc ||
-        record.duplicateKey !== reportDuplicateKey(record.searchedAtUtc, record.rawText) ||
-        !Array.isArray(record.point) || !validLocation(grid, record.point) || !reportRadii.includes(record.radius)) {
+        (record.eventId !== undefined && (typeof record.eventId !== 'string' || !record.eventId || record.eventId.length > 64)) ||
+        (record.eventType !== undefined && (typeof record.eventType !== 'string' || record.eventType.length > 20)) ||
+        record.duplicateKey !== reportDuplicateKey(record.searchedAtUtc, record.rawText, record.eventId) ||
+        !Array.isArray(record.point) || !validLocation(grid, record.point) || !validReportRadius(record.radius)) {
       throw new Error('저장된 현장 보고의 형식을 확인할 수 없습니다.')
     }
     if (ids.has(record.id) || duplicates.has(record.duplicateKey)) throw new Error('저장된 현장 보고가 중복되었습니다.')

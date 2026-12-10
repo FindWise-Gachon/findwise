@@ -2,15 +2,18 @@ import react from '@vitejs/plugin-react'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { defaultRegionId, findRegion } from './src/map/regions.ts'
 import { terrainAssets } from './terrainAssets.ts'
 import { modelAssets } from './modelAssets.ts'
+import { radioPreview } from './radioPreview.ts'
 import { gridManifest, projectedToCell, toProjected } from './src/map/grid.ts'
 import { isAbmBehavior } from './src/map/abmBehavior.ts'
 
 const runPython = promisify(execFile)
 const backendPath = fileURLToPath(new URL('../backend/', import.meta.url))
+const devPython = process.env.FINDWISE_PYTHON || fileURLToPath(new URL(
+  process.platform === 'win32' ? '../backend/.venv/Scripts/python.exe' : '../backend/.venv/bin/python', import.meta.url))
 
 function isCoordinatePair(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)
@@ -134,4 +137,9 @@ function modelPreview(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), terrainAssets(), modelAssets(), modelPreview()] })
+// 무전 키는 셸 환경 변수 또는 frontend/.env.local(커밋하지 않음)에서 읽는다. 브라우저 번들에는 넣지 않는다.
+export default defineConfig(({ mode }) => {
+  const keys = Object.fromEntries(Object.entries(loadEnv(mode, process.cwd(), ['SONIOX_', 'OPENAI_', 'FINDWISE_GAZETTEER']))
+    .filter(([, value]) => value))
+  return { plugins: [react(), terrainAssets(), modelAssets(), modelPreview(), radioPreview(devPython, keys)] }
+})

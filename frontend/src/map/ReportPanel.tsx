@@ -1,11 +1,9 @@
-import { useEffect, useId, useMemo } from 'react'
-import { Clock, Crosshair, MapPin } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, Check, Clock, Crosshair, MapPin, Mic, Paperclip, RotateCw } from 'lucide-react'
 import { localDateTime } from './case'
 import { clockPattern, formatClockInput } from './clockInput'
 import { Button } from '../ui/Button'
 import { Callout } from '../ui/Callout'
-import { Checkbox } from '../ui/Checkbox'
-import { Disclosure } from '../ui/Disclosure'
 import { Segmented } from '../ui/Segmented'
 import { Select } from '../ui/Select'
 import { TextField } from '../ui/TextField'
@@ -15,196 +13,332 @@ import type { FeatureCollection, Polygon } from 'geojson'
 import { analysisGrid } from './config'
 import { approvedFill, approvedLine, reportAreaSource, reportCircle } from './reportMap'
 import type { MapPoint } from './measure'
-import { findReportOverlaps, reviewWindowMinutes } from './reportOverlap'
-import { reportLabels, reportRadii, type ReportKind, type ReportFields, type ReportRadius, type SearchRecord } from './searchRecord'
-import { formatElapsed } from './timeline'
-
-const formatDate = (utc: string) => new Date(utc).toLocaleString('ko-KR')
-const formatClock = (utc: string) => new Date(utc).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+import {
+  changesProbability, isPending, locationResolved, missingFields, radioConfidences, radioDetection, radioRadii, radioStatus, radioTitle,
+  placedLocation, radioTypes, radiusLabel, type RadioDecision, type RadioEvent, type RadioItem, type RadioStatus, type RadioType,
+} from './radio'
+import type { ReportRadius, SearchRecord } from './searchRecord'
 
 export type ReportView = 'entry' | 'records'
 export const reportFormId = 'field-report-form'
 
+export type RadioDraft = {
+  type: '자동' | RadioType
+  text: string
+  reporter: string
+  /** '' = 정하지 않음 */
+  radius: string
+  /** 로컬 YYYY-MM-DDTHH:MM */
+  time: string
+  point: MapPoint | null
+  sourceMarkerId?: string
+}
+
+export type ReviewInput = { reviewer: string; reason: string; event?: RadioEvent; time?: string }
+
+const clockOf = (utc: string) => localDateTime(utc).slice(11, 16)
+const statusTone: Record<RadioStatus, string> = { '승인 대기': 'pending', 승인: 'approved', '수정 후 승인': 'approved', 거절: 'muted', 기록만: 'muted' }
+const radiusOptions = [{ value: '', label: '정하지 않음' }, ...radioRadii.map(value => ({ value: String(value), label: `${value} m` }))]
+
 /** 여러 줄 입력. TextField와 같은 모양 */
-function TextArea({ label, value, onChange, rows, maxLength, helper }: {
-  label: string; value: string; onChange: (value: string) => void; rows: number; maxLength: number; helper?: string
+function TextArea({ label, value, onChange, rows, maxLength, placeholder, action }: {
+  label: string; value: string; onChange: (value: string) => void; rows: number; maxLength: number; placeholder?: string; action?: ReactNode
 }) {
   const id = useId()
   return <div className="fw-field report-panel__textarea">
-    <label className="fw-field__label" htmlFor={id}>{label}</label>
+    <div className="report-panel__label-row"><label className="fw-field__label" htmlFor={id}>{label}</label>{action}</div>
     <div className="fw-field__control">
-      <textarea id={id} className="fw-field__input" required rows={rows} maxLength={maxLength} value={value}
-        aria-describedby={helper ? `${id}-note` : undefined} onChange={event => onChange(event.target.value)} />
+      <textarea id={id} className="fw-field__input" rows={rows} maxLength={maxLength} value={value} placeholder={placeholder}
+        onChange={event => onChange(event.target.value)} />
     </div>
-    {helper && <p id={`${id}-note`} className="fw-field__note">{helper}</p>}
   </div>
 }
 
-const dayFormat = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
-/** 로컬 날짜 YYYY-MM-DD (offset일 전) */
-function localDay(offset = 0) {
-  const day = new Date()
-  day.setDate(day.getDate() - offset)
-  return localDateTime(day.toISOString()).slice(0, 10)
-}
-
-/**
- * 현장 시각. Figma처럼 시각만 받고(16:12), 날짜는 오늘로 두되 어제로 바꿀 수 있다.
- * 값은 YYYY-MM-DDTHH:MM로 넘긴다. 시각이 덜 쓰였으면 그대로 넘겨 저장 단계에서 막힌다.
- */
+/** 현장 시각. 시각만 받고(16:12) 날짜는 받은 날로 둔다. 값은 YYYY-MM-DDTHH:MM */
 function ReportClock({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const date = value.slice(0, 10) || localDay()
+  const date = value.slice(0, 10)
   const clock = value.slice(11, 16)
-  const set = (day: string, time: string) => onChange(`${day}T${time}`)
-  const yesterday = date === localDay(1)
-  return <div className="report-panel__clock">
-    <TextField label={label} icon={Clock} required inputMode="numeric" autoComplete="off" placeholder="16:12" maxLength={5}
-      pattern={clockPattern} title="24시간제로 입력하세요. 예: 16:12" value={clock}
-      onChange={event => set(date, formatClockInput(event.target.value, clock))}
-      helper={`${dayFormat.format(new Date(`${date}T00:00`))}${date === localDay() ? ' (오늘)' : yesterday ? ' (어제)' : ''} · 24시간제`} />
-    <div className="report-panel__clock-actions">
-      <Button size="xs" variant="ghost" onClick={() => {
-        const now = localDateTime(new Date().toISOString())
-        set(now.slice(0, 10), now.slice(11, 16))
-      }}>지금</Button>
-      <Button size="xs" variant="ghost" onClick={() => set(yesterday ? localDay() : localDay(1), clock)}>{yesterday ? '오늘로' : '어제로'}</Button>
-    </div>
-  </div>
+  return <TextField label={label} icon={Clock} inputMode="numeric" autoComplete="off" placeholder="16:12" maxLength={5}
+    pattern={clockPattern} title="24시간제로 입력하세요. 예: 16:12" value={clock}
+    onChange={event => onChange(`${date}T${formatClockInput(event.target.value, clock)}`)} />
 }
 
-/** ④ 현장 보고 패널 본문 (Figma 157:8535, 157:9176). 탭과 아래 버튼은 PanelShell이 그린다. */
-export function ReportPanel({ view, kind, available, point, radius, elapsed, radii, adjusted, pending, message, fields, records,
-  selected, visible, storageError, sourceNote, onSourceMarker, onPick, onRadius, onToggle, onApprove, onFields, onSelect, onFocus, onKind, onVisibility, onAnalysis, onShowEffect }: {
-  view: ReportView
-  kind: ReportKind
-  available: boolean
-  point: MapPoint | null
-  radius: ReportRadius
-  elapsed: string
-  radii: readonly ReportRadius[]
-  adjusted: boolean
-  pending: boolean
-  message: string
-  fields: ReportFields
-  records: readonly SearchRecord[]
-  selected: SearchRecord | undefined
-  visible: boolean
-  storageError: string
-  sourceNote?: string
-  onSourceMarker?: () => void
+/** 누르고 말하기. 누르는 동안 녹음하고 떼면 변환을 맡긴다 */
+function PushToTalk({ disabled, busy, onAudio }: { disabled: boolean; busy: boolean; onAudio: (audio: Blob) => void }) {
+  const recorder = useRef<MediaRecorder | null>(null)
+  const [recording, setRecording] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => () => recorder.current?.stream.getTracks().forEach(track => track.stop()), [])
+  const start = async () => {
+    if (disabled || recorder.current) return
+    setError('')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const chunks: Blob[] = []
+      const next = new MediaRecorder(stream)
+      next.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+      next.onstop = () => {
+        stream.getTracks().forEach(track => track.stop())
+        recorder.current = null
+        const audio = new Blob(chunks, { type: next.mimeType || 'audio/webm' })
+        if (audio.size) onAudio(audio)
+      }
+      recorder.current = next
+      next.start()
+      setRecording(true)
+    } catch {
+      setError('마이크를 쓸 수 없습니다. 브라우저의 마이크 권한을 확인하거나 파일을 첨부해 주세요.')
+    }
+  }
+  const stop = () => {
+    if (recorder.current?.state === 'recording') recorder.current.stop()
+    setRecording(false)
+  }
+  return <>
+    <button type="button" className={`report-panel__talk${recording ? ' is-recording' : ''}`} disabled={disabled}
+      aria-pressed={recording} onPointerDown={() => { void start() }} onPointerUp={stop} onPointerLeave={() => { if (recording) stop() }}
+      onKeyDown={event => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); void start() } }}
+      onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') stop() }}>
+      <Mic size={20} strokeWidth={1.5} aria-hidden />
+      <span>{busy ? '글자로 바꾸는 중…' : recording ? '듣는 중… 떼면 글자로 바꿉니다' : '누르고 말하기'}</span>
+    </button>
+    {error && <p className="report-panel__note report-panel__note--danger" role="alert">{error}</p>}
+  </>
+}
+
+/** ④ 보고 작성 (Figma 157:8535). 아래 "올리기"는 PanelShell 바닥 버튼이 이 form을 제출한다 */
+function ReportEntry({ draft, busy, transcribing, onDraft, onSubmit, onPick, onAudio, onRetranscribe }: {
+  draft: RadioDraft
+  busy: boolean
+  transcribing: boolean
+  onDraft: (draft: RadioDraft) => void
+  onSubmit: () => void
   onPick: () => void
-  onRadius: (radius: ReportRadius) => void
-  onToggle: () => void
-  onApprove: (approvedAtUtc: string) => void
-  onFields: (fields: ReportFields) => void
+  onAudio: (audio: Blob) => void
+  onRetranscribe?: () => void
+}) {
+  const file = useRef<HTMLInputElement>(null)
+  const set = (change: Partial<RadioDraft>) => onDraft({ ...draft, ...change })
+  return <form id={reportFormId} className="report-panel__form" onSubmit={event => { event.preventDefault(); onSubmit() }}>
+    <fieldset disabled={busy}>
+      <div className="report-panel__group">
+        <p className="report-panel__label">보고 유형</p>
+        <Segmented label="보고 유형" value={draft.type} onChange={type => set({ type })} className="report-panel__types"
+          options={[{ value: '자동', label: '자동' }, ...radioTypes.map(type => ({ value: type, label: type }))]} />
+      </div>
+      <div className="report-panel__group">
+        <div className="report-panel__label-row">
+          <p className="report-panel__label">무전 내용</p>
+          <Button size="xs" icon={Paperclip} disabled={transcribing} onClick={() => file.current?.click()}>파일 첨부</Button>
+          <input ref={file} type="file" accept="audio/*" hidden onChange={event => {
+            const audio = event.target.files?.[0]
+            event.target.value = ''
+            if (audio) onAudio(audio)
+          }} />
+        </div>
+        <PushToTalk disabled={transcribing} busy={transcribing} onAudio={onAudio} />
+      </div>
+      <TextArea label="변환 결과" rows={3} maxLength={4000} value={draft.text} onChange={text => set({ text })}
+        placeholder="녹음하거나 받은 무전을 그대로 적으세요. 틀린 글자는 바로 고칩니다."
+        action={onRetranscribe && <Button size="xs" icon={RotateCw} disabled={transcribing} onClick={onRetranscribe}>다시 해석</Button>} />
+      <div className="report-panel__fields">
+        <TextField label="보고자" maxLength={80} placeholder="예: 3조" value={draft.reporter} onChange={event => set({ reporter: event.target.value })} />
+        <Select label="반경" value={draft.radius} onChange={radius => set({ radius })} options={radiusOptions} />
+      </div>
+      <ReportClock label="시각" value={draft.time} onChange={time => set({ time })} />
+      <div className="report-panel__group">
+        <p className="report-panel__label">위치</p>
+        <button type="button" className="report-panel__location" onClick={onPick}>
+          <MapPin size={16} strokeWidth={1.5} aria-hidden />
+          <span>{draft.point ? `${draft.point[1].toFixed(4)}, ${draft.point[0].toFixed(4)}` : '위치 불명'}</span>
+          <small>{draft.point ? '다시 찍기' : '지도에서 찍기'}</small>
+        </button>
+        <p className="report-panel__note">지명이 들어 있으면 서버가 위치를 찾습니다. 모르면 비워 두고 승인할 때 정해도 됩니다.</p>
+      </div>
+    </fieldset>
+  </form>
+}
+
+function Detail({ item, event, time }: { item: RadioItem; event: RadioEvent; time: string }) {
+  const radius = event.location.radius_m
+  const resolved = locationResolved(event.location)
+  return <>
+    <div className="report-panel__original"><span>원문</span><p>{item.rawText}</p></div>
+    <dl className="report-panel__facts">
+      <div><dt>유형</dt><dd>{event.type}</dd></div>
+      <div><dt>위치</dt><dd>{resolved ? event.location.value || '지도에서 정함'
+        : <span className="report-panel__missing"><AlertTriangle size={14} strokeWidth={1.5} aria-hidden />위치 불명</span>}</dd></div>
+      <div><dt>{radiusLabel(event.type)}</dt><dd>{radius ? `${radius} m` : '정하지 않음'}</dd></div>
+      <div><dt>시각</dt><dd>{clockOf(time)}</dd></div>
+      <div><dt>확인 강도</dt><dd>{event.confidence}{event.type === '수색 완료' ? ` · 탐지 ${radioDetection[event.confidence]}%` : ''}</dd></div>
+    </dl>
+  </>
+}
+
+function CardHead({ item, status }: { item: RadioItem; status: RadioStatus }) {
+  return <header className="report-panel__card-head">
+    <div>
+      <strong>{radioTitle(item)}</strong>
+      <small>{item.reporter ? `${item.reporter} 무전` : '무전'} {clockOf(item.time)}</small>
+    </div>
+    <span className={`report-panel__badge is-${statusTone[status]}`}>{status}</span>
+  </header>
+}
+
+/** 승인 대기 카드 (Figma 157:8816). 수정을 누르면 같은 카드에서 값을 고친다 */
+function PendingCard({ item, reviewer, abmNote, busy, picked, onReviewer, onReview, onPick }: {
+  item: RadioItem
+  reviewer: string
+  abmNote: string
+  busy: boolean
+  picked?: MapPoint
+  onReviewer: (value: string) => void
+  onReview: (decision: RadioDecision, input: ReviewInput) => void
+  onPick: () => void
+}) {
+  const [reason, setReason] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [edit, setEdit] = useState<RadioEvent>(item.event)
+  const [time, setTime] = useState(localDateTime(item.time).slice(0, 16))
+  const event = picked ? { ...edit, location: placedLocation(analysisGrid, picked, edit.location) } : edit
+  const shown = editing ? event : item.event
+  const missing = missingFields(shown)
+  const needsAbm = changesProbability(shown.type) && Boolean(abmNote)
+  const blocked = busy || !reviewer.trim()
+  const send = (decision: RadioDecision) => onReview(decision, { reviewer, reason, ...(decision === '수정' ? { event, time } : {}) })
+  return <article className="report-panel__card is-pending" aria-label={`${radioTitle(item)} 승인 대기`}>
+    <CardHead item={item} status="승인 대기" />
+    {editing ? <div className="report-panel__edit">
+      <div className="report-panel__original"><span>원문</span><p>{item.rawText}</p></div>
+      <Select label="유형" value={edit.type} onChange={type => setEdit({ ...edit, type })}
+        options={radioTypes.map(type => ({ value: type, label: type }))} />
+      <div className="report-panel__group">
+        <p className="report-panel__label">위치</p>
+        <button type="button" className="report-panel__location" onClick={onPick}>
+          <MapPin size={16} strokeWidth={1.5} aria-hidden />
+          <span>{locationResolved(event.location) ? event.location.value || '지도에서 정함' : '위치 불명'}</span>
+          <small>지도에서 찍기</small>
+        </button>
+      </div>
+      <div className="report-panel__fields">
+        <Select label={radiusLabel(edit.type)} value={edit.location.radius_m ? String(edit.location.radius_m) : ''}
+          options={edit.location.radius_m && !radioRadii.includes(edit.location.radius_m as typeof radioRadii[number])
+            ? [...radiusOptions, { value: String(edit.location.radius_m), label: `${edit.location.radius_m} m` }] : radiusOptions}
+          onChange={value => setEdit({ ...edit, location: { ...edit.location, radius_m: value ? Number(value) : undefined } })} />
+        <ReportClock label="시각" value={time} onChange={setTime} />
+      </div>
+      <div className="report-panel__group">
+        <p className="report-panel__label">확인 강도</p>
+        <Segmented label="확인 강도" value={edit.confidence} onChange={confidence => setEdit({ ...edit, confidence })}
+          options={radioConfidences.map(value => ({ value, label: edit.type === '수색 완료' ? `${value} ${radioDetection[value]}%` : value }))} />
+      </div>
+    </div> : <Detail item={item} event={item.event} time={item.time} />}
+    {missing.includes('location') && <Callout tone="warning" title="위치를 정해야 지도에 반영됩니다">
+      {editing ? '위치를 눌러 지도에 찍으세요.' : '수정에서 지도에 찍으세요.'}</Callout>}
+    {missing.includes('radius_m') && <Callout tone="warning" title="수색 범위 반경을 정해야 반영됩니다">
+      {editing ? '반경을 고르세요.' : '수정에서 반경을 고르세요.'}</Callout>}
+    {needsAbm && !missing.length && <Callout title="ABM 결과의 시점에 반영합니다">{abmNote}</Callout>}
+    <div className="report-panel__review">
+      <TextField label="검토자" maxLength={80} value={reviewer} onChange={event => onReviewer(event.target.value)} />
+      <TextField label="승인 근거" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} />
+    </div>
+    {editing ? <div className="report-panel__decisions is-edit">
+      <Button disabled={busy} onClick={() => { setEditing(false); setEdit(item.event) }}>취소</Button>
+      <Button variant="primary" disabled={blocked || !reason.trim() || missing.length > 0 || needsAbm} onClick={() => send('수정')}>수정해서 승인</Button>
+    </div> : <div className="report-panel__decisions">
+      <Button disabled={blocked} onClick={() => send('거절')}>거절</Button>
+      <Button disabled={blocked} onClick={() => send('기록만')}>기록만</Button>
+      <Button disabled={blocked || !reason.trim() || missing.length > 0 || needsAbm || item.event.status === '기록만'} onClick={() => send('승인')}>승인</Button>
+      <Button variant="primary" disabled={busy} onClick={() => setEditing(true)}>수정</Button>
+    </div>}
+  </article>
+}
+
+function DoneCard({ item, record, onFocus }: { item: RadioItem; record?: SearchRecord; onFocus: (record: SearchRecord) => void }) {
+  const review = item.review!
+  const status = radioStatus(item)
+  return <article className="report-panel__card" aria-label={`${radioTitle(item)} ${status}`}>
+    <CardHead item={item} status={status} />
+    <Detail item={item} event={item.event} time={item.time} />
+    <dl className="report-panel__facts is-review">
+      <div><dt>검토</dt><dd>{review.reviewer}, {clockOf(review.at)} {review.decision === '수정' ? '수정 후 승인' : review.decision}</dd></div>
+      {review.reason && <div><dt>승인 근거</dt><dd>{review.reason}</dd></div>}
+      <div><dt>반영</dt><dd>{review.effect}</dd></div>
+    </dl>
+    {record ? <Button size="sm" variant="ghost" icon={Crosshair} onClick={() => onFocus(record)}>지도에서 보기</Button>
+      : <p className="report-panel__checked"><Check size={14} strokeWidth={1.5} aria-hidden />기록 확인됨</p>}
+  </article>
+}
+
+type Filter = 'all' | RadioStatus
+const filters: { value: Filter; label: string }[] = [{ value: 'all', label: '전체 상태' }, { value: '승인', label: '승인' },
+  { value: '수정 후 승인', label: '수정 후 승인' }, { value: '거절', label: '거절' }, { value: '기록만', label: '기록만' }]
+
+/** ④ 현장 보고 패널 본문. 탭과 아래 버튼은 PanelShell이 그린다 */
+export function ReportPanel({ view, draft, items, records, reviewer, busy, transcribing, message, error, abmNote, picked, selectedId,
+  onDraft, onSubmit, onPickDraft, onAudio, onRetranscribe, onReviewer, onReview, onPickItem, onSelect, onFocus }: {
+  view: ReportView
+  draft: RadioDraft
+  items: readonly RadioItem[]
+  records: readonly SearchRecord[]
+  reviewer: string
+  busy: boolean
+  transcribing: boolean
+  message: string
+  error: string
+  /** 수색 완료·흔적 발견을 지금 반영할 수 없는 이유. 빈 문자열이면 반영할 수 있다 */
+  abmNote: string
+  picked: { id: string; point: MapPoint } | null
+  selectedId: string
+  onDraft: (draft: RadioDraft) => void
+  onSubmit: () => void
+  onPickDraft: () => void
+  onAudio: (audio: Blob) => void
+  onRetranscribe?: () => void
+  onReviewer: (value: string) => void
+  onReview: (item: RadioItem, decision: RadioDecision, input: ReviewInput) => void
+  onPickItem: (id: string) => void
   onSelect: (id: string) => void
   onFocus: (record: SearchRecord) => void
-  onKind: (kind: ReportKind) => void
-  onVisibility: () => void
-  onAnalysis: (kind: ReportKind) => void
-  onShowEffect?: () => void
 }) {
-  const overlaps = useMemo(() => findReportOverlaps(analysisGrid, records), [records])
-  const ordered = useMemo(() => [...records].reverse(), [records])
-  const searched = kind === 'searched'
-  const requiresDev = searched && !import.meta.env.DEV
+  const [filter, setFilter] = useState<Filter>('all')
+  const pending = items.filter(isPending)
+  const done = items.filter(item => !isPending(item) && (filter === 'all' || radioStatus(item) === filter))
+  const open = done.find(item => item.id === selectedId || item.review?.recordId === selectedId) ?? done[0]
   return <div className="report-panel">
-    {storageError && <Callout tone="danger" title="보고를 저장하거나 불러오지 못했습니다" role="alert">{storageError}</Callout>}
+    {error && <Callout tone="danger" title="보고를 처리하지 못했습니다" role="alert">{error}</Callout>}
     {message && <Callout title={message} role="status" />}
-    {view === 'records' ? <>
-      <div className="report-panel__group">
-        <Checkbox checked={visible} onChange={onVisibility}>지도에 현장 보고 표시</Checkbox>
-        {radii.length > 0 && <Checkbox checked={adjusted} onChange={onToggle}>보고 반영 결과 표시 · 이 시점 {radii.length}건</Checkbox>}
-      </div>
-      <section className="report-panel__group" aria-labelledby="report-records-title">
-        <div className="report-panel__list-header"><h3 id="report-records-title">기록 <span>{records.length}</span></h3></div>
-        {ordered.length ? <ul className="report-panel__list">
-          {ordered.map(record => {
-            const open = selected?.id === record.id
-            return <li key={record.id} className={open ? 'is-open' : undefined}>
-              <button type="button" aria-expanded={open} onClick={() => onSelect(record.id)}>
-                <span className="report-panel__item-main">
-                  <strong>{reportLabels[record.kind]} · {record.rawText.trim().slice(0, 24)}{record.rawText.trim().length > 24 ? '…' : ''}</strong>
-                  <small>{formatClock(record.searchedAtUtc)} · {record.reviewer}</small>
-                </span>
-                <span className="report-panel__status">승인</span>
-              </button>
-              {open && <article className="report-panel__card" aria-label="승인 보고 상세">
-                <div className="report-panel__original"><span>원문</span><p>{record.rawText}</p></div>
-                <dl>
-                  <div><dt>유형</dt><dd>{reportLabels[record.kind]}</dd></div>
-                  <div><dt>현장 시각</dt><dd>{formatDate(record.searchedAtUtc)}</dd></div>
-                  <div><dt>{record.kind === 'searched' ? '수색 범위' : '구역 반경'}</dt><dd>{record.radius} m</dd></div>
-                  <div><dt>검토</dt><dd>{record.reviewer}, {formatDate(record.approvedAtUtc)}</dd></div>
-                  <div><dt>승인 근거</dt><dd>{record.reason}</dd></div>
-                  {record.kind === 'searched'
-                    ? <div><dt>반영 시점</dt><dd>{formatElapsed(record.stepSeconds)} 후 · {record.changed ? '확률 갱신' : '확률 변화 없음'}</dd></div>
-                    : <div><dt>반영</dt><dd>지도 기록</dd></div>}
-                </dl>
-                <div className="report-panel__actions">
-                  <Button size="sm" icon={Crosshair} onClick={() => onFocus(record)}>지도에서 보기</Button>
-                  {onShowEffect && <Button size="sm" onClick={onShowEffect}>구역 변화 보기</Button>}
-                  {onSourceMarker && <Button size="sm" variant="ghost" onClick={onSourceMarker}>원본 마커</Button>}
-                </div>
-              </article>}
-            </li>
-          })}
-        </ul> : !storageError && <p className="report-panel__note">현재 확인 위치와 시각에 연결된 승인 기록이 없습니다.</p>}
-      </section>
-      {overlaps.length > 0 && <section className="report-panel__group" aria-labelledby="report-overlap-title">
-        <div className="report-panel__list-header"><h3 id="report-overlap-title">함께 검토할 보고 <span>{overlaps.length}</span></h3></div>
-        <p className="report-panel__note">같은 지역에서 {reviewWindowMinutes}분 이내에 두 유형의 범위가 겹친 기록입니다. 원문과 시각을 함께 확인하세요.</p>
-        {overlaps.map(({ searched: search, blocked, gapMinutes }) => <Disclosure key={search.id + blocked.id}
-          label={`수색 완료 / 진입 불가 · ${Math.round(gapMinutes)}분 차이`}>
-          <div className="report-panel__pair">
-            {[search, blocked].map(record => <article key={record.id} className="report-panel__card">
-              <strong>{reportLabels[record.kind]}</strong>
-              <small>{formatDate(record.searchedAtUtc)} · 반경 {record.radius} m</small>
-              <p>{record.rawText}</p>
-              <Button size="sm" onClick={() => onFocus(record)}>{reportLabels[record.kind]} 구역 보기</Button>
-            </article>)}
-          </div>
-        </Disclosure>)}
+    {view === 'entry' ? <ReportEntry draft={draft} busy={busy} transcribing={transcribing} onDraft={onDraft} onSubmit={onSubmit}
+      onPick={onPickDraft} onAudio={onAudio} onRetranscribe={onRetranscribe} /> : <>
+      {pending.length > 0 && <section className="report-panel__group" aria-labelledby="report-pending-title">
+        <h3 id="report-pending-title" className="report-panel__heading">승인 대기 <span>{pending.length}</span></h3>
+        {pending.map(item => <PendingCard key={item.id} item={item}
+          reviewer={reviewer} abmNote={abmNote} busy={busy} picked={picked?.id === item.id ? picked.point : undefined}
+          onReviewer={onReviewer} onReview={(decision, input) => onReview(item, decision, input)} onPick={() => onPickItem(item.id)} />)}
       </section>}
-    </> : <>
-      {sourceNote && <Callout title="지도 마커에서 가져왔습니다">{sourceNote}</Callout>}
-      <div className="report-panel__group">
-        <p className="report-panel__label" id="report-kind-label">보고 유형</p>
-        <Segmented label="보고 유형" value={kind} disabled={pending} onChange={onKind}
-          options={[{ value: 'searched', label: reportLabels.searched }, { value: 'blocked', label: reportLabels.blocked }]} />
-        <p className="report-panel__note">{searched ? '수색을 마친 범위를 승인하면 그 시점 확률에 반영합니다.' : '진입이 어려운 구역을 지도에 기록합니다. 모델의 이동 제한은 통행 설정에서 관리합니다.'}</p>
-      </div>
-      {!available ? <>
-        <Callout title={requiresDev ? '로컬 개발 서버에서 사용할 수 있습니다' : searched ? 'ABM 결과가 필요합니다' : '확인 정보가 필요합니다'}>
-          {requiresDev ? '수색 완료 보고의 확률 반영은 로컬 개발 서버에서 사용할 수 있습니다.' :
-            searched ? '수색 완료 보고는 현재 ABM 결과의 시점에 반영합니다.' : '마지막 확인 위치와 시각을 먼저 설정해 주세요.'}
-        </Callout>
-        {!requiresDev && <Button size="sm" className="report-panel__start" onClick={() => onAnalysis(kind)}>{searched ? 'ABM 실행 조건 열기' : '확인 정보 열기'}</Button>}
-      </> : <>
-        <div className="report-panel__group">
-          <p className="report-panel__label">위치</p>
-          <div className="report-panel__location">
-            <span>{point ? `${point[1].toFixed(4)}, ${point[0].toFixed(4)}` : '아직 정하지 않음'}</span>
-            <Button size="sm" variant="ghost" icon={MapPin} disabled={pending} onClick={onPick}>{point ? '다시 고르기' : '지도에서 고르기'}</Button>
-          </div>
-          {searched && <p className="report-panel__note">기준 시점 · 확인 후 {elapsed}</p>}
+      <section className="report-panel__group" aria-labelledby="report-records-title">
+        <div className="report-panel__list-header">
+          <h3 id="report-records-title" className="report-panel__heading">기록 <span>{items.length - pending.length}</span></h3>
+          <Select aria-label="상태로 거르기" value={filter} onChange={setFilter} options={filters} className="report-panel__filter" />
         </div>
-        {point && <form id={reportFormId} className="report-panel__form" onSubmit={event => { event.preventDefault(); onApprove(new Date().toISOString()) }}>
-          <fieldset disabled={pending}>
-            <TextArea label="무전 내용" rows={3} maxLength={4000} value={fields.rawText} onChange={rawText => onFields({ ...fields, rawText })}
-              helper="받은 보고를 그대로 적어 주세요." />
-            <div className="report-panel__fields">
-              <ReportClock label={searched ? '수색 시각' : '확인 시각'} value={fields.searchedAt}
-                onChange={searchedAt => onFields({ ...fields, searchedAt })} />
-              <Select label={searched ? '수색 범위' : '구역 반경'} value={String(radius)} onChange={value => onRadius(Number(value) as ReportRadius)}
-                options={reportRadii.map(value => ({ value: String(value), label: `${value} m` }))} />
-            </div>
-            <TextField label="검토자" required maxLength={80} value={fields.reviewer} onChange={event => onFields({ ...fields, reviewer: event.target.value })} />
-            <TextArea label="승인 근거" rows={2} maxLength={1000} value={fields.reason} onChange={reason => onFields({ ...fields, reason })} />
-            <p className="report-panel__note">{searched ? '지도에서 범위를 확인하세요. 이 개발 계산은 탐지 확률을 50%로 가정합니다.' : '지도에서 진입 불가 구역의 범위를 확인하세요.'}</p>
-          </fieldset>
-        </form>}
-      </>}
+        {open && <DoneCard key={open.id} item={open} record={records.find(record => record.id === open.review?.recordId)} onFocus={onFocus} />}
+        {done.length > 1 && <ul className="report-panel__list">
+          {done.filter(item => item !== open).map(item => {
+            const status = radioStatus(item)
+            return <li key={item.id}><button type="button" onClick={() => onSelect(item.id)}>
+              <span className={`report-panel__dot is-${statusTone[status]}`} aria-hidden />
+              <span className="report-panel__item-main">
+                <strong>{radioTitle(item)}</strong>
+                <small>{item.reporter || '무전'} {clockOf(item.time)}, {item.review?.decision === '거절' || item.review?.decision === '기록만'
+                  ? item.review.reason || item.review.reviewer : item.review?.reviewer}</small>
+              </span>
+              <span className="report-panel__status">{status}</span>
+            </button></li>
+          })}
+        </ul>}
+        {!done.length && <p className="report-panel__note">{items.length - pending.length ? '이 상태의 기록이 없습니다.'
+          : '처리한 보고가 없습니다. 보고 작성에서 무전을 올리면 여기서 승인합니다.'}</p>}
+      </section>
     </>}
   </div>
 }
