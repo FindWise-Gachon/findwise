@@ -202,6 +202,7 @@ python -m unittest discover -s backend/tests -p "test_osm_grid.py" -v
 | `app/radio/evaluate.py` | 무전 시험지(`data/samples/radio-test-set.json`)로 추출 정확도를 계산 (유형별 F1, 위치·강도 정확도) |
 | `app/radio/compare.py` | 규칙 vs 규칙+AI 보조 비교(정확도, AI 호출·오류·지연, 잘못 확정한 좌표). 시험지·사전·프롬프트의 SHA-256 기록 |
 | `app/radio/case_eval.py` | 사례 평가: 모델 결과에 보고를 순서대로 반영해 발견점 거리·반경 내 질량 계산. 입력 SHA-256 기록·검증 |
+| `app/radio/convert_abm_npz.py` | 모델 담당의 희소 확률(probability_map.npz)을 case_eval용 timeline(frames[].cells)으로 변환. 입력 SHA-256 검증(`--sha256 npz=… grid=…`) |
 | `app/radio/locate.py` | 위치 표현을 좌표로 변환 (구역명 사전 조회, "여기서 북쪽 200m" 같은 상대 위치 계산) |
 | `app/radio/simulate.py` | 무전 반영 전후 비교 실험 (합성 시나리오) |
 | `app/radio/review.py` | 지휘관 승인·수정 후 승인·거절 상태 전이 |
@@ -321,6 +322,8 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 ```bash
 PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-dev-ext.json --gazetteer data/samples/radio-gazetteer-example.json
 ```
+
+모델 담당 산출물의 확률 지도는 먼저 `convert_abm_npz`로 변환합니다. 요세미티 3번 사건의 명령과 입력 해시는 `data/samples/README.md`에 있습니다. 발견점(find.json)은 정답이라 저장소에 포함하지 않습니다.
 
 사례 평가(`case_eval`): 모델 결과 위에 보고를 순서대로 반영해 발견점 거리를 잽니다. `--order random --runs N`은 무작위 순서 기준선입니다. 결과가 나빠져도 시나리오를 바꾸지 않고 그대로 기록합니다. `<해시>`는 입력 파일의 SHA-256(`sha256sum`)으로 바꿉니다.
 
