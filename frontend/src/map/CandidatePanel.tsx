@@ -1,26 +1,51 @@
 import { useEffect, useMemo } from 'react'
 import { Marker, type GeoJSONSource, type Map } from 'maplibre-gl'
 import type { FeatureCollection, Point, Polygon } from 'geojson'
-import { candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
+import { areaName, candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
 import type { ReportEffect } from './reportEffect'
 import { cellCenter, projectedRectangle, toLngLat, type Cell, type GridSpec } from './grid'
+import { Crosshair, Scan, Trash2, X } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { Callout } from '../ui/Callout'
+import { Checkbox } from '../ui/Checkbox'
+import { Disclosure } from '../ui/Disclosure'
+import { IconButton } from '../ui/IconButton'
+import { Select } from '../ui/Select'
+import './CandidatePanel.css'
 
 const areaFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
-const probabilityFormat = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 2 })
-const numberFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
+const probabilityFormat = new Intl.NumberFormat('ko-KR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const numberFormat = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const formatSize = (size: number) => size < 1_000_000 ? `${areaFormat.format(size)} m²` : `${areaFormat.format(size / 1_000_000)} km²`
-const formatMass = (mass: number) => mass > 0 && mass < 0.0001 ? '<0.01%' : probabilityFormat.format(mass)
-function formatDifference(before: number, after: number) {
+const formatMass = (mass: number) => mass > 0 && mass < 0.001 ? '<0.1%' : probabilityFormat.format(mass)
+/** 보고 반영 전후 차이. 0이면 null */
+function difference(before: number, after: number) {
   const points = (after - before) * 100
-  if (Math.abs(points) < 1e-8) return '변화 없음'
-  const amount = Math.abs(points) < .01 ? '0.01%p 미만' : `${numberFormat.format(Math.abs(points))}%p`
-  return `${amount} ${points > 0 ? '증가' : '감소'}`
+  if (Math.abs(points) < 1e-8) return null
+  const amount = Math.abs(points) < .1 ? '0.1%p 미만' : `${numberFormat.format(Math.abs(points))}%p`
+  return { up: points > 0, amount }
 }
 export const candidateLimit = 10
 
 export type CandidateSource = { label: string; explanation: string; probability: AreaProbability }
 
-export function CandidatePanel({ grid, areas, source, unavailable, visible, selected, order, effects, effectId, navigation, onStart, onToggle, onDelete, onFocus, onOrder, onEffect, onReport, onAnalysis }: {
+type Row = { area: CandidateArea; id: number; size: number; mass: number | null; before: number | null; after: number | null }
+
+function useRows(grid: GridSpec, areas: readonly CandidateArea[], source: CandidateSource | null, effect: ReportEffect | undefined) {
+  return useMemo<Row[]>(() => areas.map(area => ({
+    area,
+    id: area.id,
+    size: candidateSize(grid, area),
+    mass: source ? candidateMass(grid, area, source.probability) : null,
+    before: effect ? candidateMass(grid, area, { kind: 'sparse', cells: effect.before }) : null,
+    after: effect ? candidateMass(grid, area, { kind: 'sparse', cells: effect.report.cells }) : null,
+  })), [areas, grid, source, effect])
+}
+
+const pickEffect = (effects: readonly ReportEffect[], effectId: string) => effects.find(item => item.report.id === effectId) ?? effects.at(-1)
+
+/** ③ 수색 구역 패널 본문 (Figma 157:7881) */
+export function CandidatePanel({ grid, areas, source, unavailable, visible, selected, order, effects, effectId, navigation, onStart, onToggle, onFocus, onOrder, onEffect, onAnalysis }: {
   grid: GridSpec
   areas: readonly CandidateArea[]
   source: CandidateSource | null
@@ -32,94 +57,125 @@ export function CandidatePanel({ grid, areas, source, unavailable, visible, sele
   effectId: string
   navigation?: { index: number; count: number; onStep: (step: number) => void }
   onEffect: (id: string) => void
-  onReport: (id: string) => void
   onAnalysis: () => void
   onStart: () => void
   onToggle: () => void
-  onDelete: (id: number) => void
   onFocus: (area: CandidateArea) => void
   onOrder: (order: CandidateOrder) => void
 }) {
-  const effect = effects.find(item => item.report.id === effectId) ?? effects.at(-1)
-  const rows = useMemo(() => areas.map(area => ({
-    area,
-    id: area.id,
-    size: candidateSize(grid, area),
-    mass: source ? candidateMass(grid, area, source.probability) : null,
-  })), [areas, grid, source])
+  const effect = pickEffect(effects, effectId)
+  const rows = useRows(grid, areas, source, effect)
   const visibleOrder = !source && order === 'mass' ? 'created' : order
   const ordered = orderCandidates(rows, visibleOrder)
-  const before = effect && selected ? candidateMass(grid, selected, { kind: 'sparse', cells: effect.before }) : null
-  const after = effect && selected ? candidateMass(grid, selected, { kind: 'sparse', cells: effect.report.cells }) : null
-  const drawButton = <button className={areas.length ? 'secondary-action' : 'primary-action'}
-    disabled={areas.length >= candidateLimit} onClick={onStart}>지도에서 구역 지정</button>
-  return <section className="candidate-panel">
-    {areas.length === 0 && <><p>지도에서 두 모서리를 선택해 수색 후보를 그리세요.</p>{drawButton}</>}
-    {source ? <div className="candidate-source"><strong>{source.label}</strong><p className="field-help">{source.explanation}</p>
-      {navigation && <div className="compact-actions candidate-time-actions">
-        <button className="secondary-action" disabled={navigation.index === 0} onClick={() => navigation.onStep(navigation.index - 1)}>이전 시점</button>
-        <button className="secondary-action" disabled={navigation.index + 1 >= navigation.count} onClick={() => navigation.onStep(navigation.index + 1)}>다음 시점</button>
-      </div>}
-    </div> : <div className="workspace-next">
-      <p className="field-help" role="status">{unavailable}</p>
-      <button className="secondary-action" onClick={onAnalysis}>분석 조건 열기</button>
-    </div>}
-    {effect && <div className="candidate-source candidate-effect-source">
-      <strong>보고 반영 전후</strong>
-      {effects.length > 1 && <label className="measure-picker">비교할 승인 보고
-        <select value={effect.report.id} onChange={event => onEffect(event.target.value)}>
-          {effects.map(({ report }) => <option key={report.id} value={report.id}>{report.sequence}번째 · {report.rawText.trim().slice(0, 36)}</option>)}
-        </select>
-      </label>}
-      {effects.length === 1 && <p className="field-help">{effect.report.rawText.trim().slice(0, 72)}{effect.report.rawText.trim().length > 72 ? '…' : ''}</p>}
-      {areas.length === 0 && <button className="secondary-action" onClick={() => onReport(effect.report.id)}>보고 원문 보기</button>}
-    </div>}
-    {ordered.length > 0 && <>
-      <div className="candidate-table-tools">
-        <h3 id="candidate-comparison-title">후보 비교 · {ordered.length}개</h3>
-        <div className="candidate-sort">
-          <label htmlFor="candidate-order">정렬</label>
-          <select id="candidate-order" value={visibleOrder} onChange={event => {
-            const value = event.target.value
-            if (value === 'mass' || value === 'size' || value === 'created') onOrder(value)
-          }}>
-            <option value="mass" disabled={!source}>확률 높은 순</option>
-            <option value="size">면적 작은 순</option>
-            <option value="created">추가한 순</option>
-          </select>
-        </div>
+  const top = Math.max(0, ...rows.map(row => row.mass ?? 0))
+  const moved = effect ? rows.reduce<Row | null>((best, row) => row.before === null || row.after === null ? best
+    : !best || Math.abs(row.after - row.before) > Math.abs((best.after ?? 0) - (best.before ?? 0)) ? row : best, null) : null
+  const movedChange = moved && moved.before !== null && moved.after !== null ? difference(moved.before, moved.after) : null
+  return <div className="area-panel">
+    {!source && <Callout title="구역 확률을 볼 수 없습니다">{unavailable}</Callout>}
+    {!source && <Button size="sm" onClick={onAnalysis}>분석 조건 열기</Button>}
+    {effect && <Callout tone="success" title="보고를 반영했습니다">
+      {moved && movedChange && moved.before !== null && moved.after !== null
+        ? `${areaName(moved)} ${formatMass(moved.before)}에서 ${formatMass(moved.after)}로 ${movedChange.up ? '올라갔습니다' : '내려갔습니다'}.`
+        : `${effect.report.sequence}번째 보고 · ${effect.report.rawText.trim().slice(0, 48)}`}
+    </Callout>}
+    <section className="area-panel__group" aria-labelledby="area-list-title">
+      <div className="area-panel__header">
+        <h3 id="area-list-title">구역 <span>{areas.length}</span></h3>
+        <Button variant="ghost" size="sm" icon={Scan} disabled={areas.length >= candidateLimit} onClick={onStart}>구역 그리기</Button>
       </div>
-      <p className="field-help" id="candidate-comparison-help">행을 누르면 지도에서 해당 구역을 봅니다.</p>
-      <table className="candidate-table" aria-labelledby="candidate-comparison-title" aria-describedby="candidate-comparison-help">
-        <thead><tr><th scope="col">구역</th><th scope="col">모델 확률</th><th scope="col">면적</th></tr></thead>
-        <tbody>
-          {ordered.map(({ area, id, size, mass }) => <tr key={id} className={selected?.id === id ? 'selected' : ''}
-            onClick={() => onFocus(area)}>
-            <th scope="row"><button type="button" aria-label={`후보 ${id} 지도에서 보기`} aria-pressed={selected?.id === id}>후보 {id}</button></th>
-            <td>{mass === null ? <span aria-label="확률 없음">—</span> : formatMass(mass)}</td>
-            <td>{formatSize(size)}</td>
-          </tr>)}
-        </tbody>
-      </table>
-      {selected && <article className="candidate-selection" aria-label={`선택한 후보 ${selected.id}`}>
-        <div><strong>후보 {selected.id} 선택됨</strong>
-          <button className="secondary-action" aria-label={`후보 ${selected.id} 삭제`} onClick={() => onDelete(selected.id)}>삭제</button>
-        </div>
-        {effect && before !== null && after !== null && <button type="button" className="candidate-effect"
-          aria-label={`후보 ${selected.id} 변화 근거 보기`} onClick={() => onReport(effect.report.id)}>
-          <span>승인 전 {formatMass(before)} → 후 {formatMass(after)}</span>
-          <strong>{formatDifference(before, after)}</strong><small>보고 원문 보기</small>
-        </button>}
-      </article>}
-      {drawButton}
-      {areas.length >= candidateLimit && <p className="field-help">후보는 {candidateLimit}개까지 비교할 수 있습니다.</p>}
-      <label className="measure-visibility"><input type="checkbox" checked={visible} onChange={onToggle} />후보 구역 표시</label>
-      <details><summary>확률 읽는 법</summary>
-        <p>현재 결과 확률은 후보에 포함된 셀의 모델 확률을 합한 값입니다. 비슷한 면적끼리 비교하세요. 구역이 겹치면 같은 셀이 각 구역에 포함될 수 있습니다.</p>
-        {effect && <p>승인 전후는 같은 시점에서 선택한 보고 한 건의 영향을 보여줍니다. 다른 구역의 확률이 줄면 이 구역의 비율이 올라갈 수 있습니다.</p>}
-      </details>
-    </>}
-  </section>
+      {effects.length > 0 && <p className="area-panel__note">승인 보고 {effects.length}건 반영 중</p>}
+      {effects.length > 1 && effect && <Select aria-label="비교할 승인 보고" value={effect.report.id} onChange={onEffect}
+        options={effects.map(({ report }) => ({ value: report.id, label: `${report.sequence}번째 · ${report.rawText.trim().slice(0, 30)}` }))} />}
+      {areas.length >= candidateLimit && <p className="area-panel__note">구역은 {candidateLimit}개까지 그릴 수 있습니다.</p>}
+    </section>
+    {ordered.length ? <ol className="area-panel__list" aria-label="수색 구역 목록">
+      {ordered.map(({ area, id, mass, before, after }, index) => {
+        const change = before !== null && after !== null ? difference(before, after) : null
+        return <li key={id}>
+          <button type="button" aria-pressed={selected?.id === id} onClick={() => onFocus(area)}>
+            <span className="area-panel__rank">{index + 1}</span>
+            <span className="area-panel__main">
+              <span className="area-panel__name">{areaName(area)}</span>
+              <span className="area-panel__bar" aria-hidden><span style={{ width: `${mass && top ? Math.max(2, mass / top * 100) : 0}%` }} /></span>
+            </span>
+            <span className="area-panel__value">
+              <strong>{mass === null ? '—' : formatMass(mass)}</strong>
+              {change && <small>{change.up ? '▲' : '▼'} {change.amount}</small>}
+            </span>
+          </button>
+        </li>
+      })}
+    </ol> : <p className="area-panel__empty">아직 구역이 없습니다. 구역 그리기를 누르고 지도에서 두 모서리를 찍으세요.</p>}
+    {source && areas.length > 0 && <p className="area-panel__note">
+      확률은 실종자가 그 구역에 있을 가능성입니다. {source.label} 기준입니다.
+      {effect ? ' 수색 완료 보고는 확인 강도에 따라 탐지 확률을 다르게 반영합니다.' : ''}
+    </p>}
+    {navigation && <div className="area-panel__actions">
+      <Button variant="ghost" size="sm" disabled={navigation.index === 0} onClick={() => navigation.onStep(navigation.index - 1)}>이전 시점</Button>
+      <Button variant="ghost" size="sm" disabled={navigation.index + 1 >= navigation.count} onClick={() => navigation.onStep(navigation.index + 1)}>다음 시점</Button>
+    </div>}
+    {areas.length > 0 && <div className="area-panel__options">
+      <Select label="정렬" value={visibleOrder} onChange={onOrder} options={[
+        { value: 'mass', label: '확률 높은 순', disabled: !source }, { value: 'size', label: '면적 작은 순' }, { value: 'created', label: '그린 순' }]} />
+      <Checkbox checked={visible} onChange={onToggle}>지도에 구역 표시</Checkbox>
+      <Disclosure label="확률 읽는 법">
+        <p>구역 확률은 구역에 포함된 셀의 모델 확률을 합한 값입니다. 비슷한 면적끼리 비교하세요. 구역이 겹치면 같은 셀이 각 구역에 포함될 수 있습니다.</p>
+        {effect && <p>보고 반영 전후는 같은 시점에서 선택한 보고 한 건의 영향을 보여 줍니다. 다른 구역의 확률이 줄면 이 구역의 비율이 올라갈 수 있습니다.</p>}
+      </Disclosure>
+    </div>}
+  </div>
+}
+
+/** 지도 오른쪽에 뜨는 구역 상세 (Figma 157:8158 Detail pane) */
+export function AreaDetail({ grid, area, source, effects, effectId, onClose, onFocus, onDelete, onReport }: {
+  grid: GridSpec
+  area: CandidateArea
+  source: CandidateSource | null
+  effects: readonly ReportEffect[]
+  effectId: string
+  onClose: () => void
+  onFocus: (area: CandidateArea) => void
+  onDelete: (id: number) => void
+  onReport: (id: string) => void
+}) {
+  const effect = pickEffect(effects, effectId)
+  const [row] = useRows(grid, [area], source, effect)
+  const change = row.before !== null && row.after !== null ? difference(row.before, row.after) : null
+  return <aside className="area-detail" aria-label={`${areaName(area)} 상세`}>
+    <header className="area-detail__header">
+      <div>
+        <p className="area-detail__eyebrow">수색 구역 {area.id}</p>
+        <h2>{areaName(area)}</h2>
+        <p className="area-detail__summary">면적 {formatSize(row.size)}{effects.length ? `, 보고 ${effects.length}건 반영` : ''}</p>
+      </div>
+      <IconButton icon={X} label="상세 닫기" size="sm" onClick={onClose} />
+    </header>
+    <div className="area-detail__actions">
+      <IconButton icon={Crosshair} label="지도에서 보기" size="sm" onClick={() => onFocus(area)} />
+      <IconButton icon={Trash2} label={`${areaName(area)} 삭제`} size="sm" onClick={() => onDelete(area.id)} />
+    </div>
+    <div className="area-detail__body">
+      <div className="area-detail__hero">
+        <p>실종자가 이 구역에 있을 가능성</p>
+        <strong>{row.mass === null ? '—' : formatMass(row.mass)}</strong>
+        {row.before !== null && row.after !== null && change && <span>{formatMass(row.before)} → {formatMass(row.after)}</span>}
+      </div>
+      <dl className="area-detail__rows">
+        <div><dt>기준</dt><dd>{source ? source.label : '분석 결과 없음'}</dd></div>
+        {change && <div><dt>변화</dt><dd>{change.amount} {change.up ? '올라감' : '내려감'}</dd></div>}
+        <div><dt>면적</dt><dd>{formatSize(row.size)}</dd></div>
+      </dl>
+      {effect && <section className="area-detail__report">
+        <h3>반영된 보고</h3>
+        <button type="button" onClick={() => onReport(effect.report.id)}>
+          <strong>{effect.report.sequence}번째 승인 보고</strong>
+          <small>{effect.report.rawText.trim().slice(0, 60)}{effect.report.rawText.trim().length > 60 ? '…' : ''} · 승인 {effect.report.reviewer}</small>
+        </button>
+      </section>}
+      {source && <p className="area-detail__note">{source.explanation}</p>}
+    </div>
+  </aside>
 }
 
 export function CandidateLayer({ map, grid, areas, visible, corner, selectedId }: {
@@ -148,7 +204,7 @@ export function CandidateLayer({ map, grid, areas, visible, corner, selectedId }
           const [west, south, east, north] = bounds
           const element = document.createElement('span')
           element.className = selected ? 'candidate-map-label selected' : 'candidate-map-label'
-          element.textContent = `후보 ${area.id}`
+          element.textContent = areaName(area)
           labels.push(new Marker({ element, anchor: selected ? 'bottom' : 'center' })
             .setLngLat(toLngLat(grid, [(west + east) / 2, (south + north) / 2])).addTo(map))
         }

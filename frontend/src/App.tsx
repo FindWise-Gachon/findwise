@@ -14,8 +14,8 @@ import { DistancePanel, CoordinateEntry, type AbmOptions, type AnalysisSettings,
 import { distanceBands, distanceModelVersion, rankByDistance, type DistanceRun } from './map/distance'
 import { MeasureLayer, MeasurePanel } from './map/MeasurePanel'
 import { appendMeasurePoint, formatMeasure, measureMeters, type MapPoint, type Measurement } from './map/measure'
-import { candidateArea, candidateExtent, type CandidateArea, type CandidateOrder } from './map/candidateArea'
-import { CandidateLayer, CandidatePanel, candidateLimit, type CandidateSource } from './map/CandidatePanel'
+import { areaName, candidateArea, candidateExtent, type CandidateArea, type CandidateOrder } from './map/candidateArea'
+import { AreaDetail, CandidateLayer, CandidatePanel, candidateLimit, type CandidateSource } from './map/CandidatePanel'
 import { compareAbmRuns } from './map/compare'
 import { ComparisonCaption, ComparisonControls } from './map/ComparisonControls'
 import { MapView } from './map/MapView'
@@ -65,9 +65,9 @@ const connectionLabels = {
   'data-error': '연결 확인 필요',
   'startup-error': '연결 확인 필요',
 }
-const panelTitles = { sources: '자료·설정', modules: '사건', results: '분석', measure: '거리 측정', candidate: '후보 구역', report: '현장 보고', history: '통행 수정 이력' } as const
+const panelTitles = { sources: '자료·설정', modules: '사건', results: '분석', measure: '거리 측정', candidate: '수색 구역', report: '현장 보고', history: '통행 수정 이력' } as const
 /** 패널 머리의 작은 글자. 수색 흐름의 단계(사건·분석)는 단계 번호, 나머지는 레일 메뉴 이름. 다른 패널은 다시 만들 때 바꾼다. */
-const panelEyebrows = { sources: '설정', modules: '단계 1/4', results: '단계 2/4', measure: '측정', candidate: '수색 구역', report: '현장 보고', history: '통행' } as const
+const panelEyebrows = { sources: '설정', modules: '단계 1/4', results: '단계 2/4', measure: '측정', candidate: '단계 3/4', report: '현장 보고', history: '통행' } as const
 const errorMessages = {
   'data-error': '일부 지도 자료를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.',
   'startup-error': '지도를 시작하지 못했습니다. WebGL 지원과 브라우저 설정을 확인해 주세요.',
@@ -210,6 +210,7 @@ function App() {
   const [candidateOrder, setCandidateOrder] = useState<CandidateOrder>('mass')
   const [candidateMapView, setCandidateMapView] = useState(false)
   const selectedCandidate = candidates.find(area => area.id === selectedCandidateId) ?? candidates[0]
+  const detailCandidate = candidates.find(area => area.id === selectedCandidateId)
   const [candidateCorner, setCandidateCorner] = useState<Cell | null>(null)
   const [candidateVisible, setCandidateVisible] = useState(true)
   const [candidateMessage, setCandidateMessage] = useState('')
@@ -880,6 +881,9 @@ function App() {
     `마커 ${incident.markers.length}`,
     `현장 보고 ${searchRecords.records.length}`,
   ].join(' · ')
+  const areaHeadline = candidates.length
+    ? `${candidates.length}개 구역${candidateSource ? `, ${ring ? 'Ring' : `확인 후 ${elapsed}`} 기준` : ''}`
+    : '지도에서 수색할 구역을 그리세요'
   const incidentFlow = <IncidentPanel input={caseInput} markers={incident.markers} reports={searchRecords.records} selected={selectedMarker}
           draft={activeMarkerDraft} ready={incident.ready} pending={markerPending} visible={markersVisible}
           hasCase={Boolean(reportCaseKey)} unassignedCount={unassigned.markers.length}
@@ -1003,7 +1007,7 @@ function App() {
             </label>}
             {candidates.length > 0 && <label className="layer-row">
               <input type="checkbox" checked={candidateVisible} onChange={event => setCandidateVisible(event.target.checked)} />
-              <span className="checkbox"><Check size={13} /></span><span><b>후보 구역 표시</b></span>
+              <span className="checkbox"><Check size={13} /></span><span><b>수색 구역 표시</b></span>
             </label>}
             {searchRecords.records.length > 0 && <label className="layer-row">
               <input type="checkbox" checked={reportRecordsVisible} onChange={event => setReportRecordsVisible(event.target.checked)} />
@@ -1042,9 +1046,12 @@ function App() {
         resultLabel={resultNotice ? '입력·설정 변경 · 결과 확인 필요' : timeline ? timeline.synthetic ? '합성 예제 표시 중' : isAbmTimeline(timeline) ? 'ABM 결과 표시 중' : '시간별 결과 표시 중' : ring ? 'Ring 모델 결과 표시 중' : distanceRun ? '거리 기준 결과 표시 중' : '분석 전'}
         onClose={() => setPointOpen(false)} onConfirm={confirmLocation} onRemove={removeLocation}
         onEdit={() => { setPointOpen(false); setCaseTab('info'); setPanel('modules') }} onPick={pickLocation} />}
+      {panel === 'candidate' && !pointOpen && detailCandidate && <AreaDetail grid={analysisGrid} area={detailCandidate} source={candidateSource}
+        effects={candidateEffects} effectId={effectId} onClose={() => setSelectedCandidateId(null)} onFocus={focusCandidate}
+        onReport={openEffectRecord} onDelete={id => { setCandidates(previous => previous.filter(area => area.id !== id)); setSelectedCandidateId(null) }} />}
       {candidateReturn ? <div className="fw-status-chip candidate-map-return"><ChartArea size={16} strokeWidth={1.5} aria-hidden />
-        <span role="status">후보 {candidateReturn.id} · 지도에서 보는 중</span>
-        <button onClick={() => openPanel('candidate')}>후보 비교로 돌아가기</button>
+        <span role="status">{areaName(candidateReturn)} · 지도에서 보는 중</span>
+        <button onClick={() => openPanel('candidate')}>수색 구역으로 돌아가기</button>
         {resultNotice && <small>{resultNotice}</small>}
       </div> : hasResult && <div className={resultNotice || cannotDepart ? 'fw-status-chip needs-review' : 'fw-status-chip'} role="status">
         <ChartArea size={16} strokeWidth={1.5} aria-hidden />
@@ -1075,22 +1082,23 @@ function App() {
       drawing={interaction === 'terrain-area'} onDrawingChange={setTerrainDrawing} onInspectOverlay={inspectSearchRecord} layers={comparison ? compareTerrainLayers : terrainLayers} terrain={terrain} />
     <MeasureLayer map={mapInstance} measurements={measurements} selectedId={measureId} visible={measureVisible} />
     {comparison && <MeasureLayer map={baselineMap} measurements={measurements} selectedId={measureId} visible={measureVisible} />}
-    <CandidateLayer map={mapInstance} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={selectedCandidate?.id}
+    <CandidateLayer map={mapInstance} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={detailCandidate?.id}
       corner={interaction === 'candidate-area' ? candidateCorner : null} />
-    {comparison && <CandidateLayer map={baselineMap} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={selectedCandidate?.id} corner={null} />}
+    {comparison && <CandidateLayer map={baselineMap} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={detailCandidate?.id} corner={null} />}
     <IncidentMarkerLayer map={mapInstance} markers={incident.markers} selected={selectedMarker?.id}
       visible={markersVisible} interactive={!interaction && !comparison} onSelect={selectIncidentMarker} />
     <ReportArea map={mapInstance} point={panel === 'report' && reportView === 'entry' && reportAvailable ? activeDraft?.point ?? null : null}
       radius={reportRadius} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
     {comparison && <ReportArea map={baselineMap} point={null} radius={reportRadius} records={searchRecords.records} visible={reportRecordsVisible} />}
-    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : undefined}
+    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : undefined}
       onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body"
       tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
         tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }]} />
         : panel === 'results' ? <Tabs id="analysis" label="분석 화면" value={analysisTab} onChange={setAnalysisTab}
           tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} /> : undefined}
       footer={panel === 'modules' && caseTab === 'info' ? <Button variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
-        onClick={() => openAnalysis()}>분석 실행</Button> : undefined}>
+        onClick={() => openAnalysis()}>분석 실행</Button>
+        : panel === 'candidate' ? <Button variant="primary" onClick={() => { setReportView('entry'); openPanel('report') }}>보고 작성</Button> : undefined}>
       {panel === 'modules' && caseTab === 'info' && <TabPanel tabsId="case" value="info">
         <CaseInfo input={caseInput} pendingLocation={Boolean(pendingLocation)} markers={incident.markers} markersReady={incident.ready}
           message={distanceMessage} error={caseSaveError} onCoordinates={chooseLocation} onPick={pickLocation} onInfo={inspectPoint}
@@ -1103,12 +1111,11 @@ function App() {
         onToggle={() => setMeasurements(previous => previous.map(item => item.id === measureId ? { ...item, visible: !item.visible } : item))}
         onClear={() => setMeasurements(previous => previous.filter(item => item.id !== measureId))} />}
       {panel === 'candidate' && <CandidatePanel grid={analysisGrid} areas={candidates} source={candidateSource}
-        selected={selectedCandidate} order={candidateOrder} onOrder={setCandidateOrder} onFocus={focusCandidate}
+        selected={detailCandidate} order={candidateOrder} onOrder={setCandidateOrder} onFocus={focusCandidate}
         unavailable={candidateStale ? '현재 위치와 통행 조건으로 분석을 다시 실행해 주세요.' : 'Ring 또는 ABM을 실행하면 구역의 모델 확률이 표시됩니다.'}
-        effects={candidateEffects} effectId={effectId} onEffect={setEffectId} onReport={openEffectRecord} onAnalysis={() => openAnalysis()}
+        effects={candidateEffects} effectId={effectId} onEffect={setEffectId} onAnalysis={() => openAnalysis()}
         navigation={candidateSource && isAbmTimeline(timeline) && timeline ? { index: timelineStep, count: timeline.frames.length, onStep: selectTimelineStep } : undefined}
-        visible={candidateVisible} onStart={startCandidate} onToggle={() => setCandidateVisible(previous => !previous)}
-        onDelete={id => setCandidates(previous => previous.filter(area => area.id !== id))} />}
+        visible={candidateVisible} onStart={startCandidate} onToggle={() => setCandidateVisible(previous => !previous)} />}
       {panel === 'report' && <ReportPanel view={reportView}
         sourceNote={activeDraft?.sourceMarkerId ? '지도 마커의 위치·시각·메모를 가져왔습니다. 수색 내용·반경·승인 근거를 확인하세요.' : undefined}
         onSourceMarker={sourceMarker ? () => selectIncidentMarker(sourceMarker.id) : undefined}
@@ -1172,8 +1179,8 @@ function App() {
           {resultNotice && <p className="save-warning">{resultNotice}</p>}
           {!resultNotice && (ring || timeline?.abmPreview) && <div className="workspace-next">
             <strong>다음 작업</strong>
-            <p className="field-help">후보 구역을 그려 지도 색을 구역별 확률로 확인하세요.</p>
-            <button className="primary-action" onClick={() => openPanel('candidate')}>후보 구역 열기</button>
+            <p className="field-help">수색 구역을 그려 구역별 확률을 확인하세요.</p>
+            <button className="primary-action" onClick={() => openPanel('candidate')}>수색 구역 열기</button>
             {timeline?.abmPreview && import.meta.env.DEV && <button className="secondary-action" onClick={() => { setReportView('entry'); openPanel('report') }}>현장 보고 작성</button>}
           </div>}
           {!ring && <p>{caseInput.lastSeenUtc && new Date(caseInput.lastSeenUtc).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 확인 정보 기준</p>}
