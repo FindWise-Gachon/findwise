@@ -41,6 +41,9 @@ import { Rail } from './shell/Rail'
 import { PanelShell } from './shell/PanelShell'
 import { Tabs, TabPanel } from './ui/Tabs'
 import { CaseInfo } from './map/CaseInfo'
+import { AnalysisResult } from './map/AnalysisResult'
+import { analysisFormId, analysisRunState } from './map/analysisRun'
+import { Callout } from './ui/Callout'
 import { RunList, runLimit, type AnalysisRun } from './map/RunList'
 import { Segmented } from './ui/Segmented'
 import { IconButton } from './ui/IconButton'
@@ -496,12 +499,12 @@ function App() {
       if (request === timelineLoad.current) setTimelineError(error instanceof Error ? error.message : 'ABM 데모를 확인해 주세요.')
     } finally { setDemoLoading(false) }
   }
-  const modelDemoAction = region.modelDemo && <div className="example-action">
-    <button className="secondary-action" disabled={demoLoading || Boolean(previewRunning)} onClick={() => { void loadModelDemo() }}>
+  const modelDemoAction = region.modelDemo && <>
+    <Button size="sm" disabled={demoLoading || Boolean(previewRunning)} onClick={() => { void loadModelDemo() }}>
       {demoLoading ? 'ABM 데모 불러오는 중…' : '20km ABM 데모 보기'}
-    </button>
-    <span className="field-help">고정된 예제 위치·시각으로 전환합니다. 현재 입력으로 다시 계산하지 않습니다.</span>
-  </div>
+    </Button>
+    <p>고정된 예제 위치·시각으로 전환합니다. 현재 입력으로 다시 계산하지 않습니다.</p>
+  </>
   const frame = timeline?.frames[timelineStep]
   const elapsed = frame ? formatElapsed(frame.elapsed_seconds) : ''
   const exportDistance = () => {
@@ -881,6 +884,16 @@ function App() {
     `마커 ${incident.markers.length}`,
     `현장 보고 ${searchRecords.records.length}`,
   ].join(' · ')
+  const analysisRun = analysisRunState({ input: caseInput, hasPending: Boolean(pendingLocation), running: previewRunning,
+    settings: modelSettings, liveAbm: region.liveAbm, status: analysis.status, terrain: terrainData })
+  // 오래된 결과를 지금 조건으로 다시 계산한다. 거리 순위는 바로, 모델은 조건 탭의 설정으로 실행한다.
+  const rerunAnalysis = () => {
+    if (distanceRun && !ring && !timeline) { runDistance(); return }
+    if (import.meta.env.DEV && analysisRun.canRun) void runPreview(modelSettings.model, modelSettings.hours, modelSettings.abm)
+    else setAnalysisTab('setup')
+  }
+  const analysisHeadline = timeline ? `${timeline.synthetic ? '예제' : isAbmTimeline(timeline) ? 'ABM' : '시간별'} 결과, 확인 후 ${elapsed}${resultNotice ? ' · 다시 계산 필요' : ''}`
+    : ring ? `Ring 결과${resultNotice ? ' · 다시 계산 필요' : ''}` : distanceRun ? '거리 순위 결과' : '모델을 골라 실행하세요'
   const reportHeadline = `승인 ${searchRecords.records.length}건${reportsForStep.length ? `, 이 시점 반영 ${reportsForStep.length}건` : ''}`
   const areaHeadline = candidates.length
     ? `${candidates.length}개 구역${candidateSource ? `, ${ring ? 'Ring' : `확인 후 ${elapsed}`} 기준` : ''}`
@@ -1091,7 +1104,7 @@ function App() {
     <ReportArea map={mapInstance} point={panel === 'report' && reportView === 'entry' && reportAvailable ? activeDraft?.point ?? null : null}
       radius={reportRadius} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
     {comparison && <ReportArea map={baselineMap} point={null} radius={reportRadius} records={searchRecords.records} visible={reportRecordsVisible} />}
-    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : panel === 'report' ? reportHeadline : undefined}
+    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : panel === 'report' ? reportHeadline : panel === 'results' ? analysisHeadline : undefined}
       onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body"
       tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
         tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }]} />
@@ -1099,11 +1112,16 @@ function App() {
           tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} />
         : panel === 'report' ? <Tabs id="report" label="현장 보고 화면" value={reportView} onChange={view => { setReportView(view); setReportMessage('') }}
           tabs={[{ value: 'entry', label: '보고 작성' }, { value: 'records', label: '승인 기록' }]} /> : undefined}
-      footer={panel === 'modules' && caseTab === 'info' ? <Button variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
+      footer={panel === 'modules' && caseTab === 'info' ? <Button key="case-run" variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
         onClick={() => openAnalysis()}>분석 실행</Button>
-        : panel === 'candidate' ? <Button variant="primary" onClick={() => { setReportView('entry'); openPanel('report') }}>보고 작성</Button>
+        : panel === 'results' && analysisTab === 'setup' && import.meta.env.DEV
+          ? <Button key="analysis-run" variant="primary" type="submit" form={analysisFormId} disabled={!analysisRun.canRun}>{analysisRun.label}</Button>
+        : panel === 'results' && analysisTab === 'result' && hasResult
+          ? resultNotice ? <Button key="analysis-rerun" variant="primary" disabled={Boolean(previewRunning) || (Boolean(ring || timeline?.abmPreview) && !analysisRun.canRun)} onClick={rerunAnalysis}>다시 계산</Button>
+          : (ring || isAbmTimeline(timeline)) ? <Button key="analysis-area" variant="primary" onClick={startCandidate}>구역 그리기</Button> : undefined
+        : panel === 'candidate' ? <Button key="area-report" variant="primary" onClick={() => { setReportView('entry'); openPanel('report') }}>보고 작성</Button>
         : panel === 'report' && reportView === 'entry' && reportAvailable && activeDraft?.point
-          ? <Button variant="primary" type="submit" form={reportFormId} disabled={reportPending}>
+          ? <Button key="report-submit" variant="primary" type="submit" form={reportFormId} disabled={reportPending}>
             {reportPending ? '저장 중…' : reportKind === 'searched' ? '승인하고 반영' : '승인하고 기록'}</Button> : undefined}>
       {panel === 'modules' && caseTab === 'info' && <TabPanel tabsId="case" value="info">
         <CaseInfo input={caseInput} pendingLocation={Boolean(pendingLocation)} markers={incident.markers} markersReady={incident.ready}
@@ -1133,80 +1151,31 @@ function App() {
         onShowEffect={hasSelectedEffect ? showRecordEffect : undefined} onFields={setReportFields} onSelect={setSelectedReportId} onFocus={focusReport}
         onKind={kind => { setReportKind(kind); setReportDraft(null); setReportMessage('') }} onVisibility={() => setReportRecordsVisible(previous => !previous)}
         onPick={startReport} onRadius={setReportRadius} onToggle={() => setShowAdjusted(previous => !previous)} onApprove={approveReport} /></TabPanel>}
-      {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup" className="results-panel">
-        {!region.liveAbm && <p className="field-help">20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
-        {timelineError && <p role="alert">{timelineError}</p>}
+      {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup">
+        {timelineError && <Callout tone="danger" title="결과를 불러오지 못했습니다" role="alert" className="analysis-alert">{timelineError}</Callout>}
         <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onCase={() => { setCaseTab('info'); setPanel('modules') }}
-          onRun={runDistance} onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings} liveAbm={region.liveAbm}
-          analysisStatus={analysis.status} terrain={terrainData} onRefreshData={refreshAnalysisData}
-          running={previewRunning} />
-        {modelDemoAction}
+          onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings} liveAbm={region.liveAbm}
+          analysisStatus={analysis.status} terrain={terrainData} onRefreshData={refreshAnalysisData} running={previewRunning}
+          tools={<div className="analysis-setup__tools">
+            {!region.liveAbm && <p>20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
+            {modelDemoAction}
+            <Button size="sm" disabled={!readyCase(caseInput, analysisGrid)} onClick={() => {
+              if (caseInput.start) showTimeline(demoTimeline(analysisGrid, caseInput.start, Date.parse(caseInput.lastSeenUtc)))
+            }}>시간 변화 예제 보기</Button>
+            <p>합성 자료로 화면 동작을 확인합니다.</p>
+            <Button size="sm" onClick={runDistance} disabled={Boolean(pendingLocation) || Boolean(previewRunning) || !readyCase(caseInput, analysisGrid)}>거리 순위 보기</Button>
+            <p>시작점에 가까운 셀부터 순위를 표시합니다. 지형·시간은 반영하지 않습니다.</p>
+          </div>} />
       </TabPanel>}
-      {panel === 'results' && analysisTab === 'result' && <TabPanel tabsId="analysis" value="result" className="results-panel">
-        {hasResult ? <>
-          <span className="method-chip">{timeline ? timeline.synthetic ? '동작 확인용 예제' : isAbmTimeline(timeline) ? timeline.label : '시간별 모델 결과' : ring ? 'Ring 모델 · 거리 기반 확률' : '거리 기준'}</span>
-          <h3>{timeline ? `${elapsed} 후 위치 분포` : ring ? 'Ring 확률 지도가 표시됐습니다' : '거리 순위가 표시됐습니다'}</h3>
-          {cannotDepart && <div className="workspace-next">
-            <p className="save-warning" role="status">현재 조건에서 마지막 확인 위치 주변에 이동할 수 있는 셀이 없어 출발점에 머물렀습니다.</p>
-            <button className="secondary-action" onClick={() => openAnalysis('abm')}>이동 조건 확인</button>
-          </div>}
-          {timeline && <div className="workspace-next timeline-summary">
-            {movement && <>
-              <span>마지막 확인점에서 평균 직선거리</span>
-              <strong>{meanDistance}</strong>
-              {movement.unchanged && <p className="field-help">이전 시점과 같은 분포입니다.</p>}
-            </>}
-            <div className="compact-actions">
-              <button className="secondary-action" disabled={timelineStep === 0} onClick={() => selectTimelineStep(timelineStep - 1)}>이전 시점</button>
-              <button className="secondary-action" disabled={timelineStep === timeline.frames.length - 1} onClick={() => selectTimelineStep(timelineStep + 1)}>다음 시점</button>
-            </div>
-            <button className="primary-action" onClick={replayTimeline}>시간 변화 재생</button>
-          </div>}
-          {timeline?.simulation && <div className="field-help">
-            <p>ABM 행동 확률 혼합 · {timeline.simulation.samples}개 에이전트 · {timeline.frames.length}개 시점</p>
-            <p>{timeline.simulation.ippType} 기준 · {timeline.simulation.referenceKind === 'demo' ? '예제 기준 시각 · 실제 사건 발생 시각 아님' : '사건 기준 시각'}</p>
-            <p>현재 입력으로 재계산한 결과가 아닙니다. 수색 완료 보고의 확률 갱신·기존 단일 전략 결과와의 비교는 지원하지 않습니다.</p>
-            <p>색상은 초기 위치를 제외한 시점들의 공통 상대 밀도입니다. 초기 위치·한 셀에 머문 결과는 작은 표시로 유지합니다. 예측 정확도는 별도 평가가 필요합니다.</p>
-          </div>}
-          {timeline?.abmPreview && <div className="field-help">
-            <p>{timeline.abmPreview.samples}개 경로 · 30분 간격</p>
-            <p>{timeline.abmPreview.accessMode
-              ? `통행 조건 적용 · 미확인 셀 ${timeline.abmPreview.accessMode === 'known-only' ? '제외' : '허용'}`
-              : '지도 통행 조건 미적용'}</p>
-            {timeline.terrainRevision && <p>{timeline.abmPreview.behavior === 'rt' ? '선형 지형 사용 · ' : ''}지형 버전 {timeline.terrainRevision.slice(0, 8)}</p>}
-            {timeline.abmPreview.behavior === 'bt' && <p>처음 30분 무작위 보행 · 이후 같은 경로 되짚기</p>}
-            {timeline.abmPreview.demVersion && <p>분석용 DEM 사용{timeline.abmPreview.slopeLimit ? ` · ${timeline.abmPreview.slopeLimit}° 초과 제외` : ''}</p>}
-          </div>}
-          {ring && <>
-            <p>{ring.profileLabel} · 격자 안에 포함된 모델 확률 {(ring.inGridMass * 100).toFixed(1)}%</p>
-            <p className="field-help">Ring은 마지막 확인점 기준으로 확률 지도 한 장을 계산합니다. 시간에 따른 변화는 ABM에서 볼 수 있습니다.</p>
-            {import.meta.env.DEV && <button className="secondary-action" onClick={() => openAnalysis('abm')}>시간별 이동 계산 설정</button>}
-          </>}
-          {resultNotice && <p className="save-warning">{resultNotice}</p>}
-          {!resultNotice && (ring || timeline?.abmPreview) && <div className="workspace-next">
-            <strong>다음 작업</strong>
-            <p className="field-help">수색 구역을 그려 구역별 확률을 확인하세요.</p>
-            <button className="primary-action" onClick={() => openPanel('candidate')}>수색 구역 열기</button>
-            {timeline?.abmPreview && import.meta.env.DEV && <button className="secondary-action" onClick={() => { setReportView('entry'); openPanel('report') }}>현장 보고 작성</button>}
-          </div>}
-          {!ring && <p>{caseInput.lastSeenUtc && new Date(caseInput.lastSeenUtc).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 확인 정보 기준</p>}
-          <div className="compact-actions"><button className="secondary-action" onClick={inspectPoint}>기준 지점 정보</button>
-            <button className="secondary-action" onClick={() => { cancelPreview(); clearDistance(); clearTimeline(); setRing(null) }}>결과 닫기</button></div>
-          <details><summary>계산 방식 확인</summary><p>{timeline ? isAbmTimeline(timeline) ? '각 시점의 위치를 주변과 함께 부드러운 상대 밀도로 표시합니다. 원본 셀 확률과 수색 후보의 확률 합은 유지됩니다. 번진 색은 통행 가능 여부나 수색 범위의 확정이 아닙니다.' : '불러온 시점별 셀 값을 공통 색상 척도로 표시합니다.' : ring ? `마지막 확인 위치로부터의 거리에 따라 확률을 배분합니다. 지형·통행 조건·경과 시간은 반영하지 않습니다. (${ring.modelVersion})` : '시작점에 가까운 셀부터 순위를 표시합니다. 지형·시간에 따른 이동은 반영하지 않습니다.'}</p></details>
-          {distanceRun && <button className="secondary-action" onClick={runDistance}>다시 계산</button>}
-        </> : <>
-          <h3>아직 분석 결과가 없습니다</h3>
-          <p>마지막 확인 위치와 시각을 정하면 분석할 수 있습니다.</p>
-          <button className="primary-action" onClick={() => { setCaseTab('info'); setPanel('modules') }}>확인 정보 입력</button>
-        </>}
-        {modelDemoAction}
-        {timelineError && <p role="alert">{timelineError}</p>}
-        <div className="example-action">
-          <button className="secondary-action" disabled={!readyCase(caseInput, analysisGrid)} onClick={() => {
-            if (caseInput.start) showTimeline(demoTimeline(analysisGrid, caseInput.start, Date.parse(caseInput.lastSeenUtc)))
-          }}>시간 변화 예제 보기</button>
-          <span className="field-help">합성 자료로 화면 동작 확인</span>
-        </div>
+      {panel === 'results' && analysisTab === 'result' && <TabPanel tabsId="analysis" value="result">
+        <AnalysisResult hasResult={hasResult} timeline={timeline} ring={ring} distance={Boolean(distanceRun)} elapsed={elapsed}
+          frameClock={frame && timeline ? new Date(timeline.lastSeenMs + frame.elapsed_seconds * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}
+          meanDistance={movement ? meanDistance : ''} unchanged={Boolean(movement?.unchanged)} cannotDepart={cannotDepart}
+          notice={resultNotice} areasHidden={candidateStale && Boolean(ring || timeline)}
+          step={timelineStep} onStep={selectTimelineStep} onReplay={replayTimeline}
+          onCase={() => { setCaseTab('info'); setPanel('modules') }} onConditions={() => setAnalysisTab('setup')} onPoint={inspectPoint}
+          onClose={() => { cancelPreview(); clearDistance(); clearTimeline(); setRing(null) }} onRerunDistance={distanceRun ? runDistance : undefined}
+          onReport={timeline?.abmPreview && import.meta.env.DEV ? () => { setReportView('entry'); openPanel('report') } : undefined} />
       </TabPanel>}
       {panel === 'results' && analysisTab === 'compare' && <TabPanel tabsId="analysis" value="compare">
         <RunList runs={runs} current={ring ?? timeline} onCompare={compareWith} />

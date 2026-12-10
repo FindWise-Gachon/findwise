@@ -1,0 +1,11 @@
+/* ② 분석 › 결과 (Figma 157:6906) */
+.analysis-result { display: grid; gap: 20px; align-content: start; }
+.analysis-result__summary { margin: 0; display: grid; }
+.analysis-result__summary div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--fw-border-subtle); }
+.analysis-result__summary dt { font: var(--fw-text-body); color: var(--fw-fg-muted); flex-shrink: 0; }
+.analysis-result__summary dd { margin: 0; font: var(--fw-text-body); color: var(--fw-fg-default); text-align: right; font-variant-numeric: tabular-nums; }
+.analysis-result__time, .analysis-result__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.analysis-result__note { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.analysis-result__method { display: grid; gap: 6px; }
+.analysis-result__method p { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.analysis-alert { margin-bottom: 16px; }
