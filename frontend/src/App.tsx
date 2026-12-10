@@ -14,7 +14,7 @@ import { DistancePanel, CoordinateEntry, type AbmOptions, type AnalysisSettings,
 import { distanceBands, distanceModelVersion, rankByDistance, type DistanceRun } from './map/distance'
 import { MeasureLayer, MeasurePanel } from './map/MeasurePanel'
 import { appendMeasurePoint, formatMeasure, measureMeters, type MapPoint, type Measurement } from './map/measure'
-import { areaName, candidateArea, candidateExtent, type CandidateArea, type CandidateOrder } from './map/candidateArea'
+import { areaName, candidateArea, candidateExtent, candidateMass, type CandidateArea, type CandidateOrder } from './map/candidateArea'
 import { AreaDetail, CandidateLayer, CandidatePanel, candidateLimit, type CandidateSource } from './map/CandidatePanel'
 import { compareAbmRuns } from './map/compare'
 import { ComparisonCaption, ComparisonControls } from './map/ComparisonControls'
@@ -44,6 +44,7 @@ import { CaseInfo } from './map/CaseInfo'
 import { AnalysisResult } from './map/AnalysisResult'
 import { analysisFormId, analysisRunState } from './map/analysisRun'
 import { Callout } from './ui/Callout'
+import { ModeBanner } from './ui/ModeBanner'
 import { RunList, runLimit, type AnalysisRun } from './map/RunList'
 import { Segmented } from './ui/Segmented'
 import { IconButton } from './ui/IconButton'
@@ -621,6 +622,8 @@ function App() {
       probability: { kind: 'sparse', cells: current.cells },
     }
   }, [candidateStale, ring, displayTimeline, timelineStep, elapsed, candidateAdjusted])
+  const areaProbabilities = useMemo(() => Object.fromEntries(candidates.map(area =>
+    [area.id, candidateSource ? candidateMass(analysisGrid, area, candidateSource.probability) : null])), [candidates, candidateSource])
   const chooseReportPoint = useCallback((point: MapPoint) => {
     if (!reportCaseKey || !validLocation(analysisGrid, point)) {
       setReportMessage('분석 범위 안에서 중심을 선택해 주세요.')
@@ -1030,10 +1033,8 @@ function App() {
             <p className="layer-footnote">표시를 꺼도 분석에 적용한 이동 조건은 유지됩니다.</p>
           </section>
       </div>
-      {interaction === 'locate' && <div className="distance-prompt">
-        <span role="status">{distanceMessage || '마지막 확인 위치를 클릭하세요. 위치를 확인한 뒤 설정합니다.'}</span>
-        <button onClick={cancelPicking}>취소</button>
-      </div>}
+      {interaction === 'locate' && <div className="fw-map-mode"><ModeBanner icon={MapPin} hint="Esc 취소" onCancel={cancelPicking}>
+        {distanceMessage || '마지막 확인 위치를 누르세요'}</ModeBanner></div>}
       {interaction === 'measure' && <div className="distance-prompt measure-prompt" aria-label="지도 거리 측정">
         <span role="status">{measurePoints.length === 0 ? '첫 지점을 누르세요' : measurePoints.length === 1
           ? '다음 지점을 누르세요' : `${formatMeasure(measureTotal)} · 지점을 더 추가할 수 있어요`}</span>
@@ -1042,18 +1043,13 @@ function App() {
           <button onClick={finishMeasure}>{measurePoints.length >= 2 ? '완료' : '닫기'}</button>
         </div>
       </div>}
-      {interaction === 'candidate-area' && <div className="distance-prompt measure-prompt">
-        <span role="status">{candidateMessage || (candidateCorner ? '반대쪽 모서리를 클릭하세요.' : '분석 범위 안에서 첫 모서리를 클릭하세요.')}</span>
-        <button onClick={cancelCandidate}>취소</button>
-      </div>}
-      {interaction === 'marker-point' && <div className="distance-prompt measure-prompt">
-        <span role="status">{markerError?.message || '지도에서 마커를 남길 위치를 클릭하세요.'}</span>
-        <button onClick={() => { setCaseTab('flow'); openPanel('modules') }}>취소</button>
-      </div>}
-      {interaction === 'report-point' && <div className="distance-prompt measure-prompt">
-        <span role="status">{reportMessage || (reportKind === 'searched' ? '수색을 완료한 구역의 중심을 클릭하세요.' : '진입이 어려운 구역의 중심을 클릭하세요.')}</span>
-        <button onClick={() => { setInteraction(null); setPanel('report') }}>취소</button>
-      </div>}
+      {interaction === 'candidate-area' && <div className="fw-map-mode"><ModeBanner icon={Scan} hint="Esc 취소" onCancel={cancelCandidate}>
+        {candidateMessage || (candidateCorner ? '반대쪽 모서리를 누르세요' : '구역의 첫 모서리를 누르세요')}</ModeBanner></div>}
+      {interaction === 'marker-point' && <div className="fw-map-mode"><ModeBanner icon={MapPin} hint="Esc 취소"
+        onCancel={() => { setCaseTab('flow'); openPanel('modules') }}>{markerError?.message || '단서를 남길 위치를 누르세요'}</ModeBanner></div>}
+      {interaction === 'report-point' && <div className="fw-map-mode"><ModeBanner icon={ClipboardCheck} hint="Esc 취소"
+        onCancel={() => { setInteraction(null); setPanel('report') }}>
+        {reportMessage || (reportKind === 'searched' ? '수색을 마친 구역의 중심을 누르세요' : '진입이 어려운 구역의 중심을 누르세요')}</ModeBanner></div>}
       {pointOpen && (pendingLocation || caseInput.start) && <PointInfo
         point={(pendingLocation ?? caseInput.start)!} pending={Boolean(pendingLocation)}
         lastSeenUtc={caseInput.lastSeenUtc} terrain={terrain.document}
@@ -1096,7 +1092,7 @@ function App() {
       drawing={interaction === 'terrain-area'} onDrawingChange={setTerrainDrawing} onInspectOverlay={inspectSearchRecord} layers={comparison ? compareTerrainLayers : terrainLayers} terrain={terrain} />
     <MeasureLayer map={mapInstance} measurements={measurements} selectedId={measureId} visible={measureVisible} />
     {comparison && <MeasureLayer map={baselineMap} measurements={measurements} selectedId={measureId} visible={measureVisible} />}
-    <CandidateLayer map={mapInstance} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={detailCandidate?.id}
+    <CandidateLayer map={mapInstance} grid={analysisGrid} areas={candidates} probabilities={areaProbabilities} visible={candidateVisible} selectedId={detailCandidate?.id}
       corner={interaction === 'candidate-area' ? candidateCorner : null} />
     {comparison && <CandidateLayer map={baselineMap} grid={analysisGrid} areas={candidates} visible={candidateVisible} selectedId={detailCandidate?.id} corner={null} />}
     <IncidentMarkerLayer map={mapInstance} markers={incident.markers} selected={selectedMarker?.id}

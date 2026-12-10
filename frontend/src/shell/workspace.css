@@ -292,7 +292,7 @@
 .workspace .error-banner button { background: var(--fw-bg-subtle); border: 1px solid var(--fw-border-default); color: var(--fw-fg-default); }
 .workspace .point-card { left: 12px; top: 12px; }
 .workspace .terrain-stale, .workspace .terrain-drawing { background: var(--fw-bg-overlay); color: var(--fw-fg-default); border-color: var(--fw-border-subtle); box-shadow: var(--fw-elevation-float); }
-.map-area:has(.distance-prompt, .error-banner) :is(.map-status, .cursor-coordinates) { display: none; }
+.map-area:has(.distance-prompt, .fw-map-mode, .error-banner) :is(.map-status, .cursor-coordinates) { display: none; }
 /* 축척·지도 출처는 범례 아래 */
 .workspace .maplibregl-ctrl-bottom-right { right: 12px; bottom: 6px; }
 .workspace .maplibregl-ctrl-scale { background: color-mix(in srgb, var(--fw-bg-overlay) 88%, transparent) !important; color: var(--fw-fg-default) !important; border-color: var(--fw-fg-muted) !important; }
@@ -384,3 +384,15 @@
   .map-area:has(.fw-time-slider) .fw-status-chip { bottom: calc(72px + 64px + 8px); }
   .workspace:has(> .fw-panel) .fw-time-slider, .workspace:has(> .terrain-panel:not([hidden])) .fw-time-slider { visibility: hidden; }
 }
+
+/* 지도 조작 모드 안내 (Figma Mode banner). 지도 가운데 위 */
+.workspace .fw-map-mode {
+  position: absolute;
+  z-index: 5;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+.workspace .fw-map-mode > * { pointer-events: auto; }

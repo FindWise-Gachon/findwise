@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import { Marker, type GeoJSONSource, type Map } from 'maplibre-gl'
+import { Marker, type GeoJSONSource, type Map, type MapMouseEvent } from 'maplibre-gl'
 import type { FeatureCollection, Point, Polygon } from 'geojson'
-import { areaName, candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
+import { areaName, candidateArea, candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
 import type { ReportEffect } from './reportEffect'
-import { cellCenter, projectedRectangle, toLngLat, type Cell, type GridSpec } from './grid'
+import { cellCenter, projectedRectangle, projectedToCell, toLngLat, toProjected, type Cell, type GridSpec } from './grid'
 import { Crosshair, Scan, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Callout } from '../ui/Callout'
@@ -178,18 +178,26 @@ export function AreaDetail({ grid, area, source, effects, effectId, onClose, onF
   </aside>
 }
 
-export function CandidateLayer({ map, grid, areas, visible, corner, selectedId }: {
+const cssColor = (name: string, fallback: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+const labelPercent = (mass: number) => mass > 0 && mass < 0.01 ? '<1%' : `${Math.round(mass * 100)}%`
+
+/** 지도 위 수색 구역 (Figma 160:8699). 이름표는 왼쪽 위 모서리 위에 "구역 N 32%"로 붙는다. 그리는 중에는 점선 사각형을 미리 보여 준다. */
+export function CandidateLayer({ map, grid, areas, visible, corner, selectedId, probabilities }: {
   map: Map | null
   grid: GridSpec
   areas: readonly CandidateArea[]
   visible: boolean
   corner: Cell | null
   selectedId: number | undefined
+  /** 구역 id → 확률. 없으면 이름만 */
+  probabilities?: Readonly<Record<number, number | null>>
 }) {
   useEffect(() => {
     if (!map) return
     const id = 'search-candidates'
     const labels: Marker[] = []
+    let cursor: Cell | null = null
     const clearLabels = () => { for (const label of labels.splice(0)) label.remove() }
     const update = () => {
       if (!map.getLayer('analysis-boundary')) return
@@ -200,34 +208,52 @@ export function CandidateLayer({ map, grid, areas, visible, corner, selectedId }
           const bounds = candidateExtent(grid, area)
           const selected = area.id === selectedId
           const feature = projectedRectangle(grid, bounds)
-          data.features.push({ ...feature, properties: { ...feature.properties, selected } })
-          const [west, south, east, north] = bounds
+          data.features.push({ ...feature, properties: { ...feature.properties, kind: 'area', selected } })
+          const [west, , , north] = bounds
           const element = document.createElement('span')
           element.className = selected ? 'candidate-map-label selected' : 'candidate-map-label'
-          element.textContent = areaName(area)
-          labels.push(new Marker({ element, anchor: selected ? 'bottom' : 'center' })
-            .setLngLat(toLngLat(grid, [(west + east) / 2, (south + north) / 2])).addTo(map))
+          const mass = probabilities?.[area.id]
+          element.textContent = mass === null || mass === undefined ? areaName(area) : `${areaName(area)} ${labelPercent(mass)}`
+          labels.push(new Marker({ element, anchor: 'bottom-left', offset: [0, -4] })
+            .setLngLat(toLngLat(grid, [west, north])).addTo(map))
         }
       }
-      if (corner) data.features.push({
-        type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: toLngLat(grid, cellCenter(grid, corner.row, corner.column)) },
-      })
+      if (corner) {
+        if (cursor) {
+          const draft = projectedRectangle(grid, candidateExtent(grid, candidateArea(0, corner, cursor)))
+          data.features.push({ ...draft, properties: { ...draft.properties, kind: 'draft' } })
+        }
+        data.features.push({
+          type: 'Feature', properties: { kind: 'corner' }, geometry: { type: 'Point', coordinates: toLngLat(grid, cellCenter(grid, corner.row, corner.column)) },
+        })
+      }
+      const area = cssColor('--fw-object-area', '#5187c8')
+      const accent = cssColor('--fw-accent-solid', '#3b6fb0')
       const source = map.getSource<GeoJSONSource>(id)
       if (source) source.setData(data)
       else if (data.features.length) {
         map.addSource(id, { type: 'geojson', data })
-        map.addLayer({ id, source: id, type: 'fill', paint: { 'fill-color': '#8bd7ff',
-          'fill-opacity': ['case', ['==', ['get', 'selected'], true], .26, .12] } })
-        map.addLayer({ id: id + '-outline', source: id, type: 'line', filter: ['==', ['geometry-type'], 'Polygon'],
-          paint: { 'line-color': ['case', ['==', ['get', 'selected'], true], '#a6eaff', '#16618b'],
-            'line-width': ['case', ['==', ['get', 'selected'], true], 4, 3] } })
+        map.addLayer({ id, source: id, type: 'fill', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': area,
+          'fill-opacity': ['case', ['==', ['get', 'kind'], 'draft'], .12, ['==', ['get', 'selected'], true], .20, .10] } })
+        map.addLayer({ id: id + '-outline', source: id, type: 'line', filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'kind'], 'area']],
+          paint: { 'line-color': ['case', ['==', ['get', 'selected'], true], accent, area],
+            'line-width': ['case', ['==', ['get', 'selected'], true], 3, 2] } })
+        map.addLayer({ id: id + '-draft', source: id, type: 'line', filter: ['==', ['get', 'kind'], 'draft'],
+          paint: { 'line-color': area, 'line-width': 1.5, 'line-dasharray': [4, 3] } })
         map.addLayer({ id: id + '-corner', source: id, type: 'circle', filter: ['==', ['geometry-type'], 'Point'],
-          paint: { 'circle-radius': 5, 'circle-color': '#8bd7ff', 'circle-stroke-color': '#143c53', 'circle-stroke-width': 2 } })
+          paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': area, 'circle-stroke-width': 2 } })
       }
+    }
+    const move = (event: MapMouseEvent) => {
+      const next = projectedToCell(grid, ...toProjected(grid, [event.lngLat.lng, event.lngLat.lat]))
+      if (!next || (cursor && cursor.row === next.row && cursor.column === next.column)) return
+      cursor = next
+      update()
     }
     update()
     map.on('style.load', update)
-    return () => { map.off('style.load', update); clearLabels() }
-  }, [map, grid, areas, visible, corner, selectedId])
+    if (corner) map.on('mousemove', move)
+    return () => { map.off('style.load', update); map.off('mousemove', move); clearLabels() }
+  }, [map, grid, areas, visible, corner, selectedId, probabilities])
   return null
 }
