@@ -128,8 +128,16 @@ def _inside(grid: GridSpec, x: float, y: float) -> bool:
 
 
 # ---- 구역명 사전 -----------------------------------------------------------
+# 우리말 서수 → 숫자. 열두·스물두처럼 앞 글자가 붙은 수(열·물·른·흔·쉰·순·든 뒤)는 바꾸지 않는다(12번째가 2번째로 읽히는 것을 막는다).
+_ORDINALS = {"첫": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6,
+             "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
+_ORDINAL = re.compile(r"(?<![열물른흔쉰순든])(" + "|".join(sorted(_ORDINALS, key=len, reverse=True)) + r")(?:번)?째")
+
+
 def _key(name: str) -> str:
-    return re.sub(r"\s+", "", name or "").lower()
+    """비교용 키: 공백 제거, 소문자, 우리말 서수를 'N번째'로 통일."""
+    compact = re.sub(r"\s+", "", name or "").lower()
+    return _ORDINAL.sub(lambda m: f"{_ORDINALS[m.group(1)]}번째", compact)
 
 
 @dataclass(frozen=True)
@@ -203,7 +211,9 @@ class Gazetteer:
         for key, place in self._index.items():
             start = compact.find(key)
             while start != -1:
-                spans.append((start, start + len(key), place, key))
+                # 숫자로 시작하는 이름이 더 큰 숫자의 뒷부분이면 건너뛴다('12번째' 안의 '2번째').
+                if not (key[0].isdigit() and start > 0 and compact[start - 1].isdigit()):
+                    spans.append((start, start + len(key), place, key))
                 start = compact.find(key, start + 1)
         kept = [s for s in spans if not any(o is not s and o[0] <= s[0] and s[1] <= o[1] and (o[1] - o[0]) > (s[1] - s[0])
                                             for o in spans)]

@@ -1,0 +1,224 @@
+{
+ "schema_version": 1,
+ "set_role": "dev",
+ "description": "무전 시험지(개발용 규칙 개선, 합성 문장). 부정('가 아니라'), 수색 완료 부정, 이미 해소된 위험, 끊긴 말, 위치 없이 먼저 나온 '발견하지 못했습니다' 사례를 모은다. 규칙을 고칠 때 써도 된다. 정답은 작성자가 정한 초안이므로 팀이 검토·보완한다.",
+ "label_guide": "radio-test-set-dev-ext.json과 같다. expected = 지휘관이 승인 화면에서 보고 싶은 이벤트 목록(없으면 []). location은 문장 속 위치 표현 그대로(없으면 \"\").",
+ "cases": [
+  {
+   "id": "x001",
+   "tags": [
+    "negation",
+    "not_but",
+    "log_only"
+   ],
+   "text": "흔적이 아니라 그냥 낙엽입니다.",
+   "expected": []
+  },
+  {
+   "id": "x002",
+   "tags": [
+    "negation",
+    "not_but",
+    "log_only"
+   ],
+   "text": "발견했다고 했는데 실종자 물건이 아니라 등산객 쓰레기였습니다.",
+   "expected": []
+  },
+  {
+   "id": "x003",
+   "tags": [
+    "negation",
+    "not_but",
+    "incomplete",
+    "log_only"
+   ],
+   "text": "동쪽 계곡 수색 완료가 아니고 아직 진행 중입니다.",
+   "expected": []
+  },
+  {
+   "id": "x004",
+   "tags": [
+    "negation",
+    "not_but",
+    "incomplete",
+    "log_only"
+   ],
+   "text": "서쪽 능선은 수색 완료는 아니고 절반만 봤습니다.",
+   "expected": []
+  },
+  {
+   "id": "x005",
+   "tags": [
+    "negation",
+    "not_but",
+    "log_only"
+   ],
+   "text": "서쪽 임도는 막혀 있는 게 아니라 문만 닫혀 있습니다.",
+   "expected": []
+  },
+  {
+   "id": "x006",
+   "tags": [
+    "negation",
+    "not_but",
+    "log_only"
+   ],
+   "text": "북쪽 능선은 통제가 아니라 그냥 미끄러운 구간입니다.",
+   "expected": []
+  },
+  {
+   "id": "x007",
+   "tags": [
+    "resolved",
+    "log_only"
+   ],
+   "text": "서쪽 능선 낙석을 치워서 위험이 해소됐습니다.",
+   "expected": []
+  },
+  {
+   "id": "x008",
+   "tags": [
+    "resolved",
+    "log_only"
+   ],
+   "text": "남쪽 사면 낙석이 치워서 해소됐습니다.",
+   "expected": []
+  },
+  {
+   "id": "x009",
+   "tags": [
+    "stutter",
+    "searched",
+    "location"
+   ],
+   "text": "동쪽 계곡 수색 완... 완료했습니다. 아무것도 없습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "동쪽 계곡",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x010",
+   "tags": [
+    "stutter",
+    "searched",
+    "location"
+   ],
+   "text": "서쪽 능선 수색... 수색 끝났습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "서쪽 능선",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x011",
+   "tags": [
+    "filler",
+    "blocked",
+    "location"
+   ],
+   "text": "음... 북쪽 임도 진입 불가입니다.",
+   "expected": [
+    {
+     "type": "진입 불가",
+     "location": "북쪽 임도",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x012",
+   "tags": [
+    "leading_not_found",
+    "searched",
+    "location"
+   ],
+   "text": "발견하지 못했습니다. 남쪽 사면 수색 완료.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "남쪽 사면",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x013",
+   "tags": [
+    "leading_not_found",
+    "searched",
+    "location"
+   ],
+   "text": "아무것도 못 찾았습니다. 서쪽 계곡 수색 마무리했습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "서쪽 계곡",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x014",
+   "tags": [
+    "not_but",
+    "clue",
+    "location"
+   ],
+   "text": "동쪽 계곡에서 수색 완료가 아니라 신발 흔적을 발견했습니다.",
+   "expected": [
+    {
+     "type": "흔적 발견",
+     "location": "동쪽 계곡",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x015",
+   "tags": [
+    "not_but",
+    "log_only"
+   ],
+   "text": "북쪽 임도 진입 불가가 아니라 통행 가능합니다.",
+   "expected": []
+  },
+  {
+   "id": "x016",
+   "tags": [
+    "no_location",
+    "not_found"
+   ],
+   "text": "아무것도 발견하지 못했습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "",
+     "confidence": "보통"
+    }
+   ]
+  },
+  {
+   "id": "x017",
+   "tags": [
+    "searched",
+    "not_found",
+    "location"
+   ],
+   "text": "서쪽 능선 수색 완료. 아무것도 발견하지 못했습니다.",
+   "expected": [
+    {
+     "type": "수색 완료",
+     "location": "서쪽 능선",
+     "confidence": "보통"
+    }
+   ]
+  }
+ ]
+}

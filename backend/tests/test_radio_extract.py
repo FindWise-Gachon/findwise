@@ -325,9 +325,11 @@ class PlaceAnchoredRelativeTest(unittest.TestCase):
                 self.assertAlmostEqual(location.y, 4182000.0)
 
     def test_without_connective_it_is_not_computed(self):
+        # 지명 중심을 확정 위치로 돌려주면 '근처 북쪽 200m'가 지명 중심으로 지도에 반영된다 → 표현만 남기고 좌표는 비운다
         location, warnings = self.loc("두 번째 갈림길 근처 북쪽 200m 수색 완료")
         self.assertEqual((location.kind, location.value), ("지명", "두 번째 갈림길"))
-        self.assertEqual((location.x, location.y), (270000.0, 4182000.0))  # 지명 자체의 위치만 쓴다
+        self.assertFalse(location.resolved)
+        self.assertIsNone(location.radius_m)
         self.assertTrue(any("기준 지점이 불분명" in w for w in warnings))
 
     def test_two_places_means_no_guess(self):
@@ -357,6 +359,20 @@ class PlaceAnchoredRelativeTest(unittest.TestCase):
                                 reference_xy=(271000.0, 4181000.0))
         location = result.report.events[0].location
         self.assertEqual((location.x, location.y), (271000.0, 4181200.0))
+
+
+class IncompleteSearchTest(unittest.TestCase):
+    """'못 끝냈다'는 수색 완료가 아니다 (수색 완료로 읽으면 그 구역의 확률이 잘못 내려간다)."""
+
+    def test_could_not_finish_is_not_searched(self):
+        for text in ("북쪽 능선은 수색을 못 끝냈습니다", "수색을 아직 못 마쳤습니다", "수색 못 끝냈어요",
+                     "수색 완료하지 못했습니다", "수색 마무리를 못 했습니다", "수색을 끝내지 못했습니다"):
+            self.assertIsNone(classify(text), text)
+
+    def test_finished_and_not_found_are_still_searched(self):
+        self.assertEqual(classify("남쪽 등산로 수색 끝났습니다")[0], EventType.SEARCHED)
+        self.assertEqual(classify("수색 완료했는데 아무것도 못 찾았습니다"), (EventType.SEARCHED, "not_found"))
+        self.assertEqual(classify("서쪽 등산로에서 아무 흔적도 발견하지 못했습니다")[0], EventType.SEARCHED)
 
 
 if __name__ == "__main__":
