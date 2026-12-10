@@ -41,6 +41,7 @@ import { Rail } from './shell/Rail'
 import { PanelShell } from './shell/PanelShell'
 import { Tabs, TabPanel } from './ui/Tabs'
 import { CaseInfo } from './map/CaseInfo'
+import { RunList, runLimit, type AnalysisRun } from './map/RunList'
 import { Segmented } from './ui/Segmented'
 import { IconButton } from './ui/IconButton'
 import { Button } from './ui/Button'
@@ -177,7 +178,8 @@ function App() {
   const [demoLoading, setDemoLoading] = useState(false)
   const [reportView, setReportView] = useState<ReportView>('entry')
   const [caseTab, setCaseTab] = useState<'info' | 'flow'>('info')
-  const [analysisTab, setAnalysisTab] = useState<'setup' | 'result'>('setup')
+  const [analysisTab, setAnalysisTab] = useState<'setup' | 'result' | 'compare'>('setup')
+  const [runs, setRuns] = useState<AnalysisRun[]>([])
   const [effectId, setEffectId] = useState('')
   const [reportKind, setReportKind] = useState<ReportKind>('searched')
   const [reportDraft, setReportDraft] = useState<ReportTarget | null>(null)
@@ -522,6 +524,9 @@ function App() {
   if (latestResult !== shownResult) {
     setShownResult(latestResult)
     if (latestResult) setAnalysisTab('result')
+    const run = ring ?? (timeline && !timeline.synthetic ? timeline : null)
+    if (run && run === latestResult) setRuns(previous => previous.some(item => item.result === run) ? previous
+      : [{ id: (previous[0]?.id ?? 0) + 1, at: Date.now(), result: run }, ...previous].slice(0, runLimit))
   }
   const caseChanged = hasResult && resultCase !== caseKey
   const terrainChanged = Boolean(timeline && !timeline.synthetic && timeline.terrainRevision &&
@@ -819,9 +824,12 @@ function App() {
   const compareStep = comparison ? Math.min(compareIndex, comparison.pairs.length - 1) : 0
   const pairedFrame = comparison?.pairs[compareStep]
   const compareSettings = useMemo(() => ({ ...settings, heatmap: true }), [settings])
-  const startComparison = () => {
-    if (typeof comparisonCandidate === 'string') return
-    const selected = comparisonCandidate.pairs.findIndex(pair => pair.currentStep === timelineStep)
+  const compareWith = (previous: Timeline) => {
+    if (!timeline) return
+    const candidate = compareAbmRuns(previous, timeline)
+    if (typeof candidate === 'string') return
+    setBaseline(previous)
+    const selected = candidate.pairs.findIndex(pair => pair.currentStep === timelineStep)
     setCompareIndex(Math.max(0, selected))
     dispatchBaselineStatus('retry')
     setInteraction(null); setPointOpen(false); setTerrainOpen(false); setLayersOpen(false); setPanel(null)
@@ -830,6 +838,7 @@ function App() {
   const closeComparison = () => {
     if (pairedFrame) setTimelineStep(pairedFrame.currentStep)
     setCompareOpen(false)
+    setAnalysisTab('compare')
     setPanel('results')
   }
   useEffect(() => {
@@ -1079,7 +1088,7 @@ function App() {
       tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
         tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }]} />
         : panel === 'results' ? <Tabs id="analysis" label="분석 화면" value={analysisTab} onChange={setAnalysisTab}
-          tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }]} /> : undefined}
+          tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} /> : undefined}
       footer={panel === 'modules' && caseTab === 'info' ? <Button variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
         onClick={() => openAnalysis()}>분석 실행</Button> : undefined}>
       {panel === 'modules' && caseTab === 'info' && <TabPanel tabsId="case" value="info">
@@ -1177,18 +1186,6 @@ function App() {
           <p>마지막 확인 위치와 시각을 정하면 분석할 수 있습니다.</p>
           <button className="primary-action" onClick={() => { setCaseTab('info'); setPanel('modules') }}>확인 정보 입력</button>
         </>}
-        {(timeline?.abmPreview || baseline) && <section className="comparison-panel" aria-label="분석 비교">
-          <h3>분석 비교</h3>
-          {baseline && <p className="field-help">기준 A 저장됨 · {baseline.label}{baseline.terrainRevision ? ` · 통행 ${baseline.terrainRevision.slice(0, 8)}` : ''}</p>}
-          {typeof comparisonCandidate === 'string' && <p className="field-help">{comparisonCandidate}</p>}
-          <div className="compact-actions">
-            {timeline?.abmPreview && baseline !== timeline &&
-              <button className="secondary-action" onClick={() => setBaseline(timeline)}>{baseline ? '현재 결과로 기준 교체' : '현재 결과를 기준으로 저장'}</button>}
-            {baseline && <button className="secondary-action" onClick={() => setBaseline(null)}>기준 지우기</button>}
-          </div>
-          {typeof comparisonCandidate !== 'string' && <button className="primary-action" onClick={startComparison}>기준과 현재 비교</button>}
-          <p className="field-help">기준은 새로고침 전까지 유지합니다. 현장 보고 반영 전의 모델 결과를 비교합니다.</p>
-        </section>}
         {modelDemoAction}
         {timelineError && <p role="alert">{timelineError}</p>}
         <div className="example-action">
@@ -1197,6 +1194,9 @@ function App() {
           }}>시간 변화 예제 보기</button>
           <span className="field-help">합성 자료로 화면 동작 확인</span>
         </div>
+      </TabPanel>}
+      {panel === 'results' && analysisTab === 'compare' && <TabPanel tabsId="analysis" value="compare">
+        <RunList runs={runs} current={ring ?? timeline} onCompare={compareWith} />
       </TabPanel>}
       {panel === 'sources' && <section className="workspace-settings">
         <AnalysisDataStatus status={analysis.status} terrain={terrainData} onRefresh={refreshAnalysisData} />
