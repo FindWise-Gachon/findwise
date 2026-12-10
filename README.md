@@ -90,7 +90,7 @@ backend/.venv/bin/python -m pip install -r backend/requirements.txt
 
 Then start Vite locally, confirm the LKP and last-seen time, and select **Ring model**. The backend uses the temperate mountain hiker profile and returns one distance-based probability map. It does not use terrain, travel restrictions, or elapsed time. The map softens the displayed color transitions between cells. The underlying probabilities are conditional on the development grid, and the result panel reports how much of the model's mass falls inside it. This button requires the Vite development server. A static build still supports distance ranks and imported timelines.
 
-Use **Measure distance** in the left rail to place points and sum the horizontal distances between them. Switch tools or hide the measurement line without losing the current measurement. Each measurement lists its segments and total. **Start a new measurement** keeps previous lines available in the selector. Distances are horizontal, and measurements are retained until the page is reloaded.
+Use **Measure** in the left rail to place points and sum the horizontal distances between them. Switch tools or hide the measurement line without losing the current measurement. Each measurement lists its segments and total. **Start a new measurement** keeps previous lines available in the selector. Distances are horizontal, and measurements are retained until the page is reloaded.
 
 The bottom of the map shows latitude and longitude while the pointer is over the map.
 
@@ -142,4 +142,4 @@ Prepare `data/raw/yosemite-terrain-v2.geojson` once using the [terrain workflow]
 
 Timeline JSON can include `terrain_revision`. Results missing this value are shown with unverified terrain settings. Changed case inputs or a mismatched terrain revision produce a visible result warning. The distance baseline continues to rank by distance, and the synthetic timeline is available for interface checks.
 
-The left navigation now separates Last Known Point, Results, Access Settings, and Edit History, with data imports in Data & Settings. Click or keyboard-activate the map marker to inspect last-seen time, elapsed time, result status, and nearby mapped trails and roads. Distances are straight-line measurements to loaded features, not travel times.
+The screen has a top bar (case summary, work region, map connection), a left rail (Case, Analysis, Search Areas, Field Reports, Access, Measure, Access History, Settings), and a work panel floating over the left of the map. Data imports are in Settings. The top right of the map holds the base map switch and zoom, north-up, home, layers, and display-reset buttons; the legend sits bottom right, and the result status and time slider sit bottom center. Click or keyboard-activate the map marker to inspect last-seen time, elapsed time, result status, and nearby mapped trails and roads. Distances are straight-line measurements to loaded features, not travel times.

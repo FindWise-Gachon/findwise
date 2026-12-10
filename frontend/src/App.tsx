@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 import type { Map as MapInstance, MapMouseEvent } from 'maplibre-gl'
-import { Mountain, Folder, Layers, History, Map as MapIcon, Satellite, ChevronDown, ChevronUp, X, Plus, Minus, LocateFixed, ArrowUpRight, Info, SlidersHorizontal, RotateCcw, Check, MapPin, ArrowUp, Ruler, ClipboardCheck, Scan, Play, Pause } from 'lucide-react'
+import { Layers, History, Map as MapIcon, Satellite, ChevronDown, ChevronUp, Plus, Minus, LocateFixed, ArrowUpRight, Info, SlidersHorizontal, RotateCcw, Check, MapPin, Ruler, ClipboardCheck, Scan, Play, Pause, ChartArea, Route, Settings, Compass } from 'lucide-react'
 import { exportTerrain } from './map/terrainDocument'
 import { useTerrain } from './map/useTerrain'
 import { analysisBlockReason, terrainAvailability } from './map/analysisStatus'
@@ -36,6 +36,14 @@ import type { GpsAdoption } from './map/gps'
 import { unassignedMarkerKey, validMarkerPoint, type IncidentMarker, type MarkerDraft } from './map/incident'
 import { mapStatusReducer } from './map/status'
 import './App.css'
+import { AppBar } from './shell/AppBar'
+import { Rail } from './shell/Rail'
+import { PanelShell } from './shell/PanelShell'
+import { Segmented } from './ui/Segmented'
+import { IconButton } from './ui/IconButton'
+import { Button } from './ui/Button'
+import { Badge } from './ui/Badge'
+import './shell/workspace.css'
 
 const caseStorageKey = regionCaseStorageKey(region.id)
 const pendingMarkerKey = region.id === 'yosemite-valley' ? unassignedMarkerKey : `${unassignedMarkerKey}:${region.id}`
@@ -54,6 +62,9 @@ const connectionLabels = {
   'data-error': '연결 확인 필요',
   'startup-error': '연결 확인 필요',
 }
+const panelTitles = { sources: '자료·설정', modules: '마지막 확인 정보', results: '분석 결과', measure: '거리 측정', candidate: '후보 구역', report: '현장 보고', history: '통행 수정 이력' } as const
+/** 레일 메뉴 이름. 패널 머리의 작은 글자로 어느 메뉴인지 보여 준다. */
+const panelEyebrows = { sources: '설정', modules: '사건', results: '분석', measure: '측정', candidate: '수색 구역', report: '현장 보고', history: '통행' } as const
 const errorMessages = {
   'data-error': '일부 지도 자료를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.',
   'startup-error': '지도를 시작하지 못했습니다. WebGL 지원과 브라우저 설정을 확인해 주세요.',
@@ -835,41 +846,34 @@ function App() {
   const interval = zoom >= 14 ? 20 : zoom >= 12 ? 50 : 100
   const failed = status === 'data-error' || status === 'startup-error'
   const dotClass = failed ? 'warning-dot' : status === 'loading' ? 'loading-dot' : ''
+  const lastSeen = caseInput.lastSeenUtc ? new Date(caseInput.lastSeenUtc) : null
+  const caseSummary = [
+    caseInput.start && lastSeen && !Number.isNaN(lastSeen.getTime())
+      ? `${lastSeen.toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 확인`
+      : caseInput.start ? '확인 시각 미입력' : '확인 위치 미설정',
+    `마커 ${incident.markers.length}`,
+    `현장 보고 ${searchRecords.records.length}`,
+  ].join(' · ')
   return <div className="workspace">
-    <header className="topbar">
-      <a className="brand" href="#" onClick={e => { e.preventDefault(); home() }} aria-label="FindWise 시작 위치"><Mountain size={30} strokeWidth={1.5} /><strong>FindWise</strong></a>
-      <div className="project-title"><Folder size={19} /><span>{region.shortName} 수색 작업 공간</span><span className="badge">개발 미리보기</span></div>
-      <label className="region-picker"><MapPin size={15} aria-hidden="true" />
-        <select aria-label="작업 지역" value={region.id} onChange={event => {
-          const next = new URL(window.location.href)
-          next.searchParams.set('region', event.target.value)
-          window.location.assign(next.href)
-        }}>
-          {Object.values(regions).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>
-      <span className="connection" role="status"><i className={dotClass} />{connectionLabels[status]}</span>
-    </header>
-    <nav className="rail" aria-label="작업 메뉴">
-      <button aria-label="확인 위치" title="확인 위치" aria-pressed={panel === 'modules'} className={panel === 'modules' ? 'active' : ''} onClick={() => togglePanel('modules')}><MapPin size={22} /><span className="rail-label">확인 위치</span></button>
-      <button aria-label="분석 결과" title="분석 결과" aria-pressed={panel === 'results'} className={panel === 'results' ? 'active' : ''} onClick={() => togglePanel('results')}><MapIcon size={22} /><span className="rail-label">분석 결과</span></button>
-      <button aria-label="후보 구역" title="후보 구역" aria-pressed={panel === 'candidate' || interaction === 'candidate-area'}
-        className={panel === 'candidate' || interaction === 'candidate-area' ? 'active' : ''}
-        onClick={() => togglePanel('candidate')}><Scan size={22} /><span className="rail-label">후보 구역</span></button>
-      <button aria-label="현장 보고" title="현장 보고"
-        aria-pressed={panel === 'report' || interaction === 'report-point' || interaction === 'marker-point'} className={panel === 'report' || interaction === 'report-point' || interaction === 'marker-point' ? 'active' : ''}
-        onClick={() => togglePanel('report')}><ClipboardCheck size={22} /><span className="rail-label">현장 보고</span></button>
-      <span className="rail-divider" aria-hidden="true" />
-      <button aria-label="통행 설정" title="통행 설정" aria-pressed={terrainOpen} className={terrainOpen ? 'active' : ''} onClick={() => terrainOpen ? closeTerrain() : openTerrain()}><Layers size={22} /><span className="rail-label">통행 설정</span></button>
-      <button aria-label="거리 측정" title="거리 측정" aria-pressed={panel === 'measure' || interaction === 'measure'}
-        className={panel === 'measure' || interaction === 'measure' ? 'active' : ''} onClick={() => togglePanel('measure')}>
-        <Ruler size={22} /><span className="rail-label">거리 측정</span>
-        {hasVisibleMeasurements && <i className="tool-layer-dot" aria-hidden="true" />}
-      </button>
-      <button aria-label="통행 이력" title="통행 이력" aria-pressed={panel === 'history'} className={panel === 'history' ? 'active' : ''} onClick={() => togglePanel('history')}><History size={22} /><span className="rail-label">통행 이력</span></button>
-      <button className="rail-settings" aria-label="자료·설정" title="자료·설정" aria-pressed={panel === 'sources'} onClick={() => togglePanel('sources')}><SlidersHorizontal size={22} /><span className="rail-label">자료·설정</span></button>
-      <button className="rail-reset" title="지도 표시 초기화" aria-label="지도 표시 초기화" onClick={() => { setSettings(defaults); home() }}><RotateCcw size={19} /></button>
-    </nav>
+    <AppBar caseSummary={caseSummary} regionId={region.id} regions={Object.values(regions)} onHome={home} badge="개발 미리보기"
+      connection={{ label: connectionLabels[status], tone: failed ? 'warning' : status === 'loading' ? 'loading' : 'success' }}
+      onRegion={id => {
+        const next = new URL(window.location.href)
+        next.searchParams.set('region', id)
+        window.location.assign(next.href)
+      }} />
+    <Rail groups={[[
+      { key: 'case', label: '사건', icon: MapPin, active: panel === 'modules', onClick: () => togglePanel('modules') },
+      { key: 'analysis', label: '분석', icon: ChartArea, active: panel === 'results', onClick: () => togglePanel('results') },
+      { key: 'area', label: '수색 구역', icon: Scan, active: panel === 'candidate' || interaction === 'candidate-area', onClick: () => togglePanel('candidate') },
+      { key: 'report', label: '현장 보고', icon: ClipboardCheck, active: panel === 'report' || interaction === 'report-point' || interaction === 'marker-point', onClick: () => togglePanel('report') },
+    ], [
+      { key: 'terrain', label: '통행', icon: Route, active: terrainOpen, onClick: () => terrainOpen ? closeTerrain() : openTerrain() },
+      { key: 'measure', label: '측정', icon: Ruler, active: panel === 'measure' || interaction === 'measure', onClick: () => togglePanel('measure'), dot: hasVisibleMeasurements },
+      { key: 'history', label: '통행 이력', icon: History, active: panel === 'history', onClick: () => togglePanel('history') },
+    ]]} bottom={[
+      { key: 'settings', label: '설정', icon: Settings, active: panel === 'sources', onClick: () => togglePanel('sources') },
+    ]} />
     <main className={`map-area ${comparison ? 'compare-active' : ''} ${settings.base === 'satellite' ? 'satellite-mode' : ''}`}>
       <div className="map-views">
         {comparison && baseline && pairedFrame && <div className="map-view-pane" key="baseline">
@@ -890,13 +894,23 @@ function App() {
       </div>
       {comparison && timeline && <ComparisonControls comparison={comparison} step={compareStep} lastSeenMs={timeline.lastSeenMs}
         onStep={setCompareIndex} onClose={closeComparison} />}
-      <div className="map-toolbar">
-        <div className="base-switch" aria-label="배경지도 선택">
-          <button aria-pressed={settings.base === 'base'} className={settings.base === 'base' ? 'selected' : ''} onClick={() => setSettings(s => ({ ...s, base: 'base' }))}><MapIcon size={17} />기본</button>
-          <button aria-pressed={settings.base === 'satellite'} className={settings.base === 'satellite' ? 'selected' : ''} onClick={() => setSettings(s => ({ ...s, base: 'satellite' }))}><Satellite size={17} />위성</button>
+      <div className="fw-map-corner">
+        <div className="fw-map-base">
+          <Segmented label="배경지도 선택" value={settings.base} onChange={base => setSettings(s => ({ ...s, base }))}
+            options={[{ value: 'base', label: <><MapIcon size={16} strokeWidth={1.5} aria-hidden />기본</> }, { value: 'satellite', label: <><Satellite size={16} strokeWidth={1.5} aria-hidden />위성</> }]} />
         </div>
-        <div className="layer-control">
-          <button className="layer-trigger" aria-expanded={layersOpen} aria-controls="layer-menu" onClick={() => setLayersOpen(!layersOpen)}><Layers size={18} />레이어<span className="count">{['contours','hillshade','area','grid','trail','road','river','water','access','heatmap'].filter(key => settings[key as keyof typeof settings] === true).length + Number(hasVisibleMeasurements) + Number(candidateVisible && candidates.length > 0) + Number(reportRecordsVisible && searchRecords.records.length > 0)}</span>{layersOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>
+        <div className="fw-map-tools">
+          <IconButton variant="map" icon={Plus} label="확대" tooltipSide="left" onClick={() => map.current?.zoomIn()} />
+          <IconButton variant="map" icon={Minus} label="축소" tooltipSide="left" onClick={() => map.current?.zoomOut()} />
+          <IconButton variant="map" icon={Compass} label="북쪽 정렬" tooltipSide="left" onClick={() => map.current?.resetNorth()} />
+          <IconButton variant="map" icon={LocateFixed} label={`${region.shortName} 시작 위치로 돌아가기`} tooltipSide="left" onClick={home} />
+          <span className="fw-map-tools__layers">
+            <IconButton variant="map" icon={Layers} label={`지도 레이어 · ${['contours','hillshade','area','grid','trail','road','river','water','access','heatmap'].filter(key => settings[key as keyof typeof settings] === true).length + Number(hasVisibleMeasurements) + Number(candidateVisible && candidates.length > 0) + Number(reportRecordsVisible && searchRecords.records.length > 0)}개 켜짐`} tooltipSide="left"
+              aria-expanded={layersOpen} aria-controls="layer-menu" className={layersOpen ? 'is-open' : undefined} onClick={() => setLayersOpen(!layersOpen)} />
+            <span className="fw-map-tools__count" aria-hidden>{['contours','hillshade','area','grid','trail','road','river','water','access','heatmap'].filter(key => settings[key as keyof typeof settings] === true).length + Number(hasVisibleMeasurements) + Number(candidateVisible && candidates.length > 0) + Number(reportRecordsVisible && searchRecords.records.length > 0)}</span>
+          </span>
+          <IconButton variant="map" icon={RotateCcw} label="지도 표시 초기화" tooltipSide="left" onClick={() => { setSettings(defaults); home() }} />
+        </div>
           <section id="layer-menu" className="layer-menu" aria-label="지도 레이어" hidden={!layersOpen} inert={!layersOpen}>
             <div className="section-label">지형 레이어</div>
             {([{ key: 'contours', label: '등고선', detail: `${interval}m 간격 · 확대 수준에 따라 변경` }, { key: 'hillshade', label: '음영기복', detail: '능선과 계곡의 입체적인 형태' }] as const).map(({ key, label, detail }) => <label className="layer-row" key={key}><input type="checkbox" checked={settings[key]} onChange={e => setSettings(s => ({ ...s, [key]: e.target.checked }))} /><span className="checkbox"><Check size={13} /></span><span><b>{label}</b><small>{detail}</small></span></label>)}
@@ -941,7 +955,6 @@ function App() {
             </label>}
             <p className="layer-footnote">표시를 꺼도 분석에 적용한 이동 조건은 유지됩니다.</p>
           </section>
-        </div>
       </div>
       {interaction === 'locate' && <div className="distance-prompt">
         <span role="status">{distanceMessage || '마지막 확인 위치를 클릭하세요. 위치를 확인한 뒤 설정합니다.'}</span>
@@ -973,30 +986,32 @@ function App() {
         resultLabel={resultNotice ? '입력·설정 변경 · 결과 확인 필요' : timeline ? timeline.synthetic ? '합성 예제 표시 중' : isAbmTimeline(timeline) ? 'ABM 결과 표시 중' : '시간별 결과 표시 중' : ring ? 'Ring 모델 결과 표시 중' : distanceRun ? '거리 기준 결과 표시 중' : '분석 전'}
         onClose={() => setPointOpen(false)} onConfirm={confirmLocation} onRemove={removeLocation}
         onEdit={() => { setPointOpen(false); setPanel('modules') }} onPick={pickLocation} />}
-      {candidateReturn ? <div className="result-state candidate-map-return">
+      {candidateReturn ? <div className="fw-status-chip candidate-map-return"><ChartArea size={16} strokeWidth={1.5} aria-hidden />
         <span role="status">후보 {candidateReturn.id} · 지도에서 보는 중</span>
         <button onClick={() => openPanel('candidate')}>후보 비교로 돌아가기</button>
         {resultNotice && <small>{resultNotice}</small>}
-      </div> : hasResult && <div className={resultNotice || cannotDepart ? 'result-state needs-review' : 'result-state'} role="status">
+      </div> : hasResult && <div className={resultNotice || cannotDepart ? 'fw-status-chip needs-review' : 'fw-status-chip'} role="status">
+        <ChartArea size={16} strokeWidth={1.5} aria-hidden />
         <span>{resultNotice || (cannotDepart ? '출발 불가 · 주변 통행 조건 확인' : timeline ? timeline.synthetic ? '합성 예제 · 화면 확인용' : isAbmTimeline(timeline) ? `${timeline.label} · 개발 시뮬레이션` : '시간별 위치 확률 결과' : ring ? 'Ring 모델 · 거리 기반 확률' : '거리 기준 결과 · 지형·시간 이동 미반영')}</span>
+        {(resultNotice || cannotDepart) && <Badge tone="warning">{resultNotice ? '다시 계산 필요' : '확인 필요'}</Badge>}
         {resultNotice ? <button onClick={() => openAnalysis()}>분석 설정 확인</button> :
           !panel && !interaction && !pointOpen && !terrainOpen && !comparison && <button onClick={() => openPanel('results')}>결과 보기</button>}
       </div>}
       {failed && <div className="error-banner" role="alert"><Info size={17} /><span>{errorMessages[status]}</span><button onClick={() => { dispatchStatus('retry'); setZoom(region.zoom); setReload(n => n + 1) }}>다시 시도</button></div>}
-      <div className="map-tools"><button title="북쪽 정렬" aria-label="북쪽 정렬" onClick={() => map.current?.resetNorth()}><ArrowUp size={19} /><small>N</small></button><div className="zoom-buttons"><button title="확대" aria-label="확대" onClick={() => map.current?.zoomIn()}><Plus size={22} /></button><button title="축소" aria-label="축소" onClick={() => map.current?.zoomOut()}><Minus size={22} /></button></div><button title={`${region.shortName} 시작 위치로 돌아가기`} aria-label={`${region.shortName} 시작 위치로 돌아가기`} onClick={home}><LocateFixed size={21} /></button></div>
       <section className="legend"><button className="legend-title" aria-expanded={legendOpen} aria-controls="legend-content" onClick={() => setLegendOpen(!legendOpen)}><SlidersHorizontal size={15} />지도 범례{legendOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button><div id="legend-content" className="legend-content" hidden={!legendOpen} inert={!legendOpen}>{settings.contours && <span><i className="line-sample" />등고선 · {interval}m</span>}{settings.hillshade && <span><i className="shade-sample" />음영기복</span>}{settings.area && <span><i className="area-sample" />분석 범위 · {areaSize}</span>}{settings.grid && <span><i className="grid-sample" />{cellSize} 격자 {zoom < gridMinZoom ? '· 확대 시 표시' : ''}</span>}{distanceRun && settings.heatmap && <div className="distance-legend"><b>거리 기준 순위</b>{distanceBands.map(({ color, label }) => <span key={label}><i style={{ backgroundColor: `rgb(${color.slice(0, 3).join(' ')})` }} />{label}</span>)}</div>}{ring && settings.heatmap && <div className="time-scale"><b>Ring · 상대 확률</b><i style={{ background: ringGradient }} /><span>낮음 → 높음 · 표시 보간</span></div>}{timeline && settings.heatmap && <div className="time-scale"><b>{isAbmTimeline(timeline) ? '위치 분포 · 시점 공통' : '셀 확률 · 시점 공통'}</b><i />{isAbmTimeline(timeline)
         ? <><span>낮음 → 높음 · 상대 밀도</span><small>주변을 부드럽게 표현한 표시용 분포 · 구역 확률은 원본 셀로 계산</small></>
-        : <span>0% – {((displayTimeline?.maxMass ?? timeline.maxMass) * 100).toPrecision(3)}%</span>}</div>}{!settings.contours && !settings.hillshade && !settings.area && !settings.grid && !(hasResult && settings.heatmap) && !settings.trail && !settings.road && !settings.river && !settings.water && !settings.access && <span>배경지도만 표시 중</span>}{settings.trail && <span><i className="trail-sample" />등산로</span>}{settings.road && <span><i className="road-sample" />도로</span>}{settings.river && <span><i className="river-sample" />하천</span>}{settings.water && <span><i className="water-sample" />호수·수역</span>}{settings.access && <span>사선 · 통행 불가 / 점선 · 확인 필요</span>}<small>표시 레이어 · 통행 조건은 지형 편집에서 변경</small></div></section>
-      {!comparison && timeline && frame && settings.heatmap && <section className="time-slider" aria-label="시간별 모델 결과">
-        <div><strong>{elapsed} 후</strong><time>{new Date(timeline.lastSeenMs + frame.elapsed_seconds * 1000).toLocaleString('ko-KR')}</time></div>
-        <div className="timeline-scrubber">
-          <button type="button" title={playingTimeline ? '일시정지' : '시간 변화 재생'} aria-label={playingTimeline ? '일시정지' : '시간 변화 재생'}
-            onClick={toggleTimelinePlayback}>{playingTimeline ? <Pause size={16} /> : <Play size={16} />}</button>
+        : <span>0% – {((displayTimeline?.maxMass ?? timeline.maxMass) * 100).toPrecision(3)}%</span>}</div>}{caseInput.start && <span><i className="last-seen-sample" />마지막 확인 위치</span>}{candidateVisible && candidates.length > 0 && <span><i className="candidate-sample" />후보 구역</span>}{reportRecordsVisible && searchRecords.records.length > 0 && <><span><i className="report-sample" />수색 완료 구역</span><span><i className="report-sample report-sample--blocked" />진입 불가 구역</span></>}{!settings.contours && !settings.hillshade && !settings.area && !settings.grid && !(hasResult && settings.heatmap) && !settings.trail && !settings.road && !settings.river && !settings.water && !settings.access && <span>배경지도만 표시 중</span>}{settings.trail && <span><i className="trail-sample" />등산로</span>}{settings.road && <span><i className="road-sample" />도로</span>}{settings.river && <span><i className="river-sample" />하천</span>}{settings.water && <span><i className="water-sample" />호수·수역</span>}{settings.access && <span>사선 · 통행 불가 / 점선 · 확인 필요</span>}<small>표시 레이어 · 통행 조건은 지형 편집에서 변경</small></div></section>
+      {!comparison && timeline && frame && settings.heatmap && <section className="fw-time-slider" aria-label="시간별 모델 결과">
+        <Button variant="primary" size="sm" icon={playingTimeline ? Pause : Play} aria-label={playingTimeline ? '일시정지' : '시간 변화 재생'}
+          onClick={toggleTimelinePlayback}>{playingTimeline ? '정지' : '재생'}</Button>
+        <div className="fw-time-slider__track">
           <input aria-label="계산된 시점" aria-valuetext={`${elapsed} 후`} type="range" min="0" max={timeline.frames.length - 1}
-            value={timelineStep} onChange={event => selectTimelineStep(Number(event.target.value))} />
+            value={timelineStep} onChange={event => selectTimelineStep(Number(event.target.value))}
+            style={{ '--fw-slider-fill': `${timeline.frames.length > 1 ? timelineStep / (timeline.frames.length - 1) * 100 : 0}%` } as CSSProperties} />
+          <small>{movement ? `평균 직선거리 ${meanDistance}${movement.unchanged ? ' · 이전 시점과 같은 분포' : ''}` : timeline.label}
+            {showAdjusted && reportsForStep.length ? ' · 보고 반영' : ''}</small>
         </div>
-        <small>{movement ? `평균 직선거리 ${meanDistance}${movement.unchanged ? ' · 이전 시점과 같은 분포' : ''}` : timeline.label}
-          {showAdjusted && reportsForStep.length ? ' · 보고 반영' : ''}</small>
+        <p className="fw-time-slider__now"><strong>+{elapsed}</strong><time>{new Date(timeline.lastSeenMs + frame.elapsed_seconds * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time></p>
       </section>}
       <div className="map-status"><span className={`status-dot ${dotClass}`} />{settings.base === 'base' ? '기본 지도' : '위성 영상'}<span>2D</span><span>ZOOM {zoom.toFixed(1)}</span></div>
     </main>
@@ -1012,7 +1027,7 @@ function App() {
     <ReportArea map={mapInstance} point={panel === 'report' && reportView === 'entry' && reportAvailable ? activeDraft?.point ?? null : null}
       radius={reportRadius} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
     {comparison && <ReportArea map={baselineMap} point={null} radius={reportRadius} records={searchRecords.records} visible={reportRecordsVisible} />}
-    {panel && <aside className="detail-panel"><header><span className="accent-mark" /><h2>{{ sources: '자료·설정', modules: '마지막 확인 정보', results: '분석 결과', measure: '거리 측정', candidate: '후보 구역', report: '현장 보고', history: '통행 수정 이력' }[panel]}</h2><button aria-label="상세 패널 닫기" onClick={() => setPanel(null)}><X size={20} /></button></header>
+    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body">
       {panel === 'modules' && <>
         {modelDemoAction}
         {!region.liveAbm && <p className="field-help">20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
@@ -1183,7 +1198,7 @@ function App() {
           </li>)}</ol>
         </> : <p>아직 적용한 지형 변경이 없습니다.</p>}
       </>}
-    </aside>}
+    </PanelShell>}
   </div>
 }
 export default App
