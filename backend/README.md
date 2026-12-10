@@ -314,7 +314,7 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 
 시험지의 고유 지명 문항은 `--gazetteer`로 구역명 사전을 주면 위치 확정까지 포함해 잽니다(`--grid`, `--reference`도 받습니다). 사전 없이는 틀립니다. 예시 사전에는 시험지의 지명이 들어 있어 메커니즘 확인용이며, 정확도 평가에는 쓰지 마세요.
 
-시험지는 다섯 종류입니다: 개발용(`radio-test-set.json` 30문항, `radio-test-set-dev-ext.json` 30문항, `radio-test-set-dev-rules.json` 17문항, `radio-test-set-dev-stt.json` 14문항)과 최종용(`radio-test-set-final.json` 40문항). 개발용은 규칙·프롬프트를 고치며 자유롭게 쓰고, 최종용은 확정 뒤 한 번만 재며 고칠 때 문장을 보고 고치지 않습니다. 자세한 내용은 `data/samples/README.md`를 참고하세요.
+시험지는 다섯 종류입니다: 개발용(`radio-test-set.json` 30문항, `radio-test-set-dev-ext.json` 30문항, `radio-test-set-dev-rules.json` 17문항, `radio-test-set-dev-stt.json` 14문항)과 최종용(`radio-test-set-final.json` 60문항). 개발용은 규칙·프롬프트를 고치며 자유롭게 쓰고, 최종용은 확정 뒤 한 번만 재며 고칠 때 문장을 보고 고치지 않습니다. 자세한 내용은 `data/samples/README.md`를 참고하세요.
 
 규칙과 AI 보조를 함께 비교합니다(`OPENAI_API_KEY`가 있으면 AI도 잰다. 시험지 문장이 OpenAI로 전송된다).
 

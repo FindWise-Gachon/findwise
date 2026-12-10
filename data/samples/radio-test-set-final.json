@@ -2,7 +2,7 @@
  "schema_version": 1,
  "set_role": "final",
  "description": "무전 시험지(최종용, 합성 문장). 점수를 보고할 때 한 번 재는 용도다. 규칙·프롬프트를 고칠 때 이 시험지의 문장을 보고 고치지 않는다(틀린 문항은 같은 유형의 새 문장을 개발용 시험지에 추가해서 고친다). 고치면 SHA-256이 달라져 이전 점수와 비교할 수 없다. 정답은 작성자가 정한 초안이므로 팀이 검토·보완한 뒤 확정한다.",
- "label_guide": "expected = 지휘관이 승인 화면에서 보고 싶은 이벤트 목록. type은 수색 완료/진입 불가/위험 요소/흔적 발견, location은 문장 속 위치 표현 그대로(없으면 \"\"), confidence는 꼼꼼히/보통/대충(수색 완료에만 평가). 이벤트로 만들지 않을 문장은 expected를 []로 둔다. 앞선 보고를 취소·정정하는 문장도 []로 둔다(어느 이벤트를 어떻게 고치는지 자동으로 알 수 없으므로 이벤트를 만들지 않고 지휘관이 다시 보고하게 한다). no_coordinate가 true인 문항은 구역명 사전을 주고 잴 때 어떤 이벤트에도 좌표가 확정되면 안 된다(기준 지점이 불분명한 위치).",
+ "label_guide": "expected = 지휘관이 승인 화면에서 보고 싶은 이벤트 목록. type은 수색 완료/진입 불가/위험 요소/흔적 발견, location은 문장 속 위치 표현 그대로(없으면 \"\"), confidence는 꼼꼼히/보통/대충(수색 완료에만 평가). 이벤트로 만들지 않을 문장은 expected를 []로 둔다. 앞선 보고를 취소·정정하는 문장도 []로 둔다(어느 이벤트를 어떻게 고치는지 자동으로 알 수 없으므로 이벤트를 만들지 않고 지휘관이 다시 보고하게 한다). no_coordinate가 true인 문항은 구역명 사전을 주고 잴 때 어떤 이벤트에도 좌표가 확정되면 안 된다(기준 지점이 불분명한 위치). 좌표 확정 금지: '근처', '사이', 'A나 B', '여기서', 넓은 지역명, 모호한 거리",
  "cases": [
   {
    "id": "f001",
@@ -98,7 +98,7 @@
    "expected": [
     {
      "type": "수색 완료",
-     "location": "두 번째 갈림길",
+     "location": "두 번째 갈림길과 동쪽 주차장 사이",
      "confidence": "보통"
     }
    ],
@@ -114,7 +114,7 @@
    "expected": [
     {
      "type": "진입 불가",
-     "location": "하프돔 아래 계곡",
+     "location": "하프돔 아래 계곡이나 2번 갈림길",
      "confidence": "보통"
     }
    ],
@@ -132,7 +132,8 @@
      "location": "여기서 남쪽 300m",
      "confidence": "보통"
     }
-   ]
+   ],
+   "no_coordinate": true
   },
   {
    "id": "f012",
@@ -160,7 +161,7 @@
    "expected": [
     {
      "type": "수색 완료",
-     "location": "두 번째 갈림길",
+     "location": "두 번째 갈림길 근처 서쪽 100m",
      "confidence": "보통"
     }
    ],
@@ -176,7 +177,7 @@
    "expected": [
     {
      "type": "위험 요소",
-     "location": "동쪽 계곡",
+     "location": "동쪽 계곡에서 북쪽 200m",
      "confidence": "보통"
     }
    ],
@@ -242,7 +243,7 @@
   {
    "id": "f019",
    "tags": [
-    "number_noise"
+    "stutter"
    ],
    "text": "북쪽 능선 수색 완... 완료했습니다.",
    "expected": [
@@ -266,7 +267,8 @@
      "location": "여기서 북쪽 2.5킬로",
      "confidence": "보통"
     }
-   ]
+   ],
+   "no_coordinate": true
   },
   {
    "id": "f021",
@@ -460,7 +462,8 @@
    "tags": [
     "paraphrase",
     "searched",
-    "confidence"
+    "confidence",
+    "dispute"
    ],
    "text": "북쪽 임도 훑어봤는데 흔적 없습니다.",
    "expected": [
@@ -475,13 +478,14 @@
    "id": "f035",
    "tags": [
     "paraphrase",
-    "blocked"
+    "blocked",
+    "dispute"
    ],
    "text": "동쪽 숲속은 로프 없이는 내려갈 수 없는 절벽입니다.",
    "expected": [
     {
      "type": "진입 불가",
-     "location": "동쪽 숲",
+     "location": "동쪽 숲속",
      "confidence": "보통"
     }
    ]
@@ -542,6 +546,231 @@
    ],
    "text": "낙석은 이미 치워서 해소됐습니다.",
    "expected": []
+  },
+
+  {
+    "id": "f041",
+    "text": "서쪽 바위벽에서 자잘한 돌이 계속 굴러 떨어져요. 아래쪽은 피하는 게 좋겠습니다.",
+    "tags": ["hazard", "paraphrase"],
+    "expected": [
+      {
+        "type": "위험 요소",
+        "location": "서쪽 바위벽",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f042",
+    "text": "비탈 아래쪽에 말벌이 날아다녀요. 이쪽으로는 오지 마세요.",
+    "tags": ["hazard", "paraphrase"],
+    "expected": [
+      {
+        "type": "위험 요소",
+        "location": "비탈 아래쪽",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f043",
+    "text": "남쪽 계곡 쪽에서 연기가 올라옵니다. 불씨가 바람에 날리는 것 같아요.",
+    "tags": ["hazard"],
+    "expected": [
+      {
+        "type": "위험 요소",
+        "location": "남쪽 계곡",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f044",
+    "text": "다리 입구 판자가 빠져 있고 밟으면 흔들려서 위험해 보여요.",
+    "tags": ["hazard", "paraphrase"],
+    "expected": [
+      {
+        "type": "위험 요소",
+        "location": "다리 입구",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f045",
+    "text": "능선 안쪽 나무에 불이 붙었어요. 바람이 불어서 불길이 번질 것 같습니다.",
+    "tags": ["hazard"],
+    "expected": [
+      {
+        "type": "위험 요소",
+        "location": "능선 안쪽",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f046",
+    "text": "표지석에서 조금 내려온 곳에 회색 배낭이 놓여 있습니다.",
+    "tags": ["clue", "paraphrase"],
+    "expected": [
+      {
+        "type": "흔적 발견",
+        "location": "표지석에서 조금 내려온 곳",
+        "confidence": "보통"
+      }
+    ],
+    "no_coordinate": true
+  },
+  {
+    "id": "f047",
+    "text": "계곡 합류부 자갈밭에서 발목 보호대를 발견했어요.",
+    "tags": ["clue"],
+    "expected": [
+      {
+        "type": "흔적 발견",
+        "location": "계곡 합류부 자갈밭",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f048",
+    "text": "등산로 갈림길 옆 풀숲에 물통이 하나 있어요.",
+    "tags": ["clue", "paraphrase"],
+    "expected": [
+      {
+        "type": "흔적 발견",
+        "location": "등산로 갈림길 옆 풀숲",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f049",
+    "text": "큰 소나무 뿌리 근처에서 발자국처럼 보이는 자국이 이어집니다.",
+    "tags": ["clue", "dispute"],
+    "expected": [
+      {
+        "type": "흔적 발견",
+        "location": "큰 소나무 뿌리 근처",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f050",
+    "text": "전망터 벤치 밑에 젖은 모자 하나가 떨어져 있어요.",
+    "tags": ["clue"],
+    "expected": [
+      {
+        "type": "흔적 발견",
+        "location": "전망터 벤치 밑",
+        "confidence": "보통"
+      }
+    ]
+  },
+  {
+    "id": "f051",
+    "text": "능선 북쪽 사면은 바위틈과 나무 밑까지 빠짐없이 확인하고 마쳤습니다.",
+    "tags": ["searched", "confidence"],
+    "expected": [
+      {
+        "type": "수색 완료",
+        "location": "능선 북쪽 사면",
+        "confidence": "꼼꼼히"
+      }
+    ]
+  },
+  {
+    "id": "f052",
+    "text": "C구역은 덤불 안쪽까지 하나씩 살펴봤고 더 확인할 곳은 없습니다.",
+    "tags": ["searched", "confidence", "paraphrase"],
+    "expected": [
+      {
+        "type": "수색 완료",
+        "location": "C구역",
+        "confidence": "꼼꼼히"
+      }
+    ]
+  },
+  {
+    "id": "f053",
+    "text": "서쪽 바위지대는 틈새까지 자세히 훑고 내려왔습니다.",
+    "tags": ["searched", "confidence", "dispute"],
+    "expected": [
+      {
+        "type": "수색 완료",
+        "location": "서쪽 바위지대",
+        "confidence": "꼼꼼히"
+      }
+    ]
+  },
+  {
+    "id": "f054",
+    "text": "하천 변은 멀리서 대충 훑고 끝냈습니다.",
+    "tags": ["searched", "confidence", "paraphrase"],
+    "expected": [
+      {
+        "type": "수색 완료",
+        "location": "하천 변",
+        "confidence": "대충"
+      }
+    ]
+  },
+  {
+    "id": "f055",
+    "text": "시간이 부족해서 능선길은 지나가며 눈으로만 확인했습니다.",
+    "tags": ["searched", "confidence", "dispute"],
+    "expected": [
+      {
+        "type": "수색 완료",
+        "location": "능선길",
+        "confidence": "대충"
+      }
+    ]
+  },
+  {
+    "id": "f056",
+    "text": "고사리밭 주변은 급히 둘러보고 복귀합니다.",
+    "tags": ["searched", "confidence", "paraphrase"],
+    "expected": [
+      {
+        "type": "수색 완료",
+        "location": "고사리밭 주변",
+        "confidence": "대충"
+      }
+    ]
+  },
+  {
+    "id": "f057",
+    "text": "본부, 보급품 전달받았습니다. 북쪽으로 이동하겠습니다.",
+    "tags": ["log_only"],
+    "expected": []
+  },
+  {
+    "id": "f058",
+    "text": "여기서 서쪽으로 180미터쯤 가면 빨간 천 조각이 보입니다.",
+    "tags": ["relative", "clue"],
+    "expected": [
+      {
+        "type": "흔적 발견",
+        "location": "여기서 서쪽으로 180미터쯤",
+        "confidence": "보통"
+      }
+    ],
+    "no_coordinate": true
+  },
+  {
+    "id": "f059",
+    "text": "아까 북쪽이라고 한 건 제가 잘못 말했습니다. 동쪽이 맞습니다. 위치만 정정할게요.",
+    "tags": ["correction", "retraction", "log_only"],
+    "expected": []
+  },
+  {
+    "id": "f060",
+    "text": "진입이 안 된다고 보고했는데 확인해 보니 통행 가능합니다. 앞 보고는 취소해 주세요.",
+    "tags": ["correction", "retraction", "negation", "log_only"],
+    "expected": []
   }
  ]
 }

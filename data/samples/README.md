@@ -10,7 +10,7 @@
 | `radio-test-set-dev-ext.json` | 개발용 확장 | 30 | 철회·정정, 모호한 위치(규칙을 고치며 만든 사례)와 말 바꿔 말하기·이벤트 아닌 말(AI 보조 비교용) |
 | `radio-test-set-dev-rules.json` | 개발용 규칙 개선 | 17 | 부정("아니라/아니고"), 수색 완료 부정, 이미 해소된 위험, 끊긴 말, 위치 없이 먼저 나온 미발견 문장(규칙 개선 사례) |
 | `radio-test-set-dev-stt.json` | 개발용 STT 측정 | 14 | 2026-12-07 녹음 n01~n10(잡음·다른 화자·말투)의 변환 결과 10문항과 위치 없이 이어진 진입 불가·위험 문장 4문항. 이미 결과를 본 문장이라 최종 평가에는 쓰지 않음. y004는 "하프도마르"(STT 오인식)로 규칙이 읽지 못하는 알려진 한계 |
-| `radio-test-set-final.json` | 최종용 | 40 | 점수를 보고할 때 한 번 재는 시험지 |
+| `radio-test-set-final.json` | 최종용 | 60 | 점수를 보고할 때 한 번 재는 시험지 |
 | `radio-gazetteer-example.json` | 구역명 사전(합성) | - | 시험지 위치 확정 시험용. 요세미티 격자 안의 임의 좌표이며 실제 지명의 위치가 아님 |
 | `radio-gazetteer-bukhansan.json` | 구역명 사전(북한산, 개발용) | 19곳 | 지도 서비스에서 확인한 대략 좌표(2026-12-05). 격자 `bukhansan---test-grid`(EPSG:5179)용이며 측량값이 아님. 사건 지역이 정해지면 주변 지명을 추가 |
 | `radio-gazetteer-yosar-2000-20003861.json` | 구역명 사전(요세미티 3번 사건, 평가용) | 13곳 | OpenStreetMap 지명의 실제 위경도(© OpenStreetMap contributors, 받은 날짜: 2026-12-10). 격자 YOSAR-2000-20003861(EPSG:32611)용이며 발견점 1km 이내 지명은 제외. SHA-256 `b5a31227f1e6d22eb79ba31f7f94794bf6d80c3a0d416f1805377dc2b08782a0` |
