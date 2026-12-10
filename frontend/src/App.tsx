@@ -39,6 +39,8 @@ import './App.css'
 import { AppBar } from './shell/AppBar'
 import { Rail } from './shell/Rail'
 import { PanelShell } from './shell/PanelShell'
+import { Tabs, TabPanel } from './ui/Tabs'
+import { CaseInfo } from './map/CaseInfo'
 import { Segmented } from './ui/Segmented'
 import { IconButton } from './ui/IconButton'
 import { Button } from './ui/Button'
@@ -62,9 +64,9 @@ const connectionLabels = {
   'data-error': '연결 확인 필요',
   'startup-error': '연결 확인 필요',
 }
-const panelTitles = { sources: '자료·설정', modules: '마지막 확인 정보', results: '분석 결과', measure: '거리 측정', candidate: '후보 구역', report: '현장 보고', history: '통행 수정 이력' } as const
-/** 레일 메뉴 이름. 패널 머리의 작은 글자로 어느 메뉴인지 보여 준다. */
-const panelEyebrows = { sources: '설정', modules: '사건', results: '분석', measure: '측정', candidate: '수색 구역', report: '현장 보고', history: '통행' } as const
+const panelTitles = { sources: '자료·설정', modules: '사건', results: '분석', measure: '거리 측정', candidate: '후보 구역', report: '현장 보고', history: '통행 수정 이력' } as const
+/** 패널 머리의 작은 글자. 수색 흐름의 단계(사건·분석)는 단계 번호, 나머지는 레일 메뉴 이름. 다른 패널은 다시 만들 때 바꾼다. */
+const panelEyebrows = { sources: '설정', modules: '단계 1/4', results: '단계 2/4', measure: '측정', candidate: '수색 구역', report: '현장 보고', history: '통행' } as const
 const errorMessages = {
   'data-error': '일부 지도 자료를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.',
   'startup-error': '지도를 시작하지 못했습니다. WebGL 지원과 브라우저 설정을 확인해 주세요.',
@@ -173,7 +175,9 @@ function App() {
   }, [playingTimeline, timeline, timelineStep, settings.heatmap, compareOpen])
   const [timelineError, setTimelineError] = useState('')
   const [demoLoading, setDemoLoading] = useState(false)
-  const [reportView, setReportView] = useState<ReportView>('flow')
+  const [reportView, setReportView] = useState<ReportView>('entry')
+  const [caseTab, setCaseTab] = useState<'info' | 'flow'>('info')
+  const [analysisTab, setAnalysisTab] = useState<'setup' | 'result'>('setup')
   const [effectId, setEffectId] = useState('')
   const [reportKind, setReportKind] = useState<ReportKind>('searched')
   const [reportDraft, setReportDraft] = useState<ReportTarget | null>(null)
@@ -282,7 +286,8 @@ function App() {
   const togglePanel = (value: Panel) => openPanel(panel === value ? null : value)
   const openAnalysis = (model?: PreviewModel) => {
     if (model) setModelSettings(previous => ({ ...previous, model }))
-    openPanel('modules')
+    setAnalysisTab('setup')
+    openPanel('results')
   }
   const openTerrain = useCallback(() => {
     setPlayingTimeline(false)
@@ -302,6 +307,7 @@ function App() {
     if (!pendingLocation) return
     updateCase({ ...caseInput, start: pendingLocation })
     setPendingLocation(null)
+    setCaseTab('info')
     openPanel('modules')
   }
   const home = () => map.current?.flyTo({ center: region.center, zoom: region.zoom, bearing: 0, pitch: 0, essential: true })
@@ -357,6 +363,7 @@ function App() {
   const cancelPicking = () => {
     setInteraction(null)
     setDistanceMessage('')
+    setCaseTab('info')
     setPanel('modules')
   }
   const clearDistance = () => {
@@ -509,6 +516,13 @@ function App() {
   const candidateReturn = candidateMapView && candidateVisible && !panel && !interaction && !pointOpen && !terrainOpen
     ? selectedCandidate : undefined
   const hasResult = Boolean(distanceRun || ring || timeline)
+  // 새 결과가 나오면 분석 패널은 결과 탭을 보여 준다.
+  const latestResult = distanceRun ?? ring ?? timeline
+  const [shownResult, setShownResult] = useState(latestResult)
+  if (latestResult !== shownResult) {
+    setShownResult(latestResult)
+    if (latestResult) setAnalysisTab('result')
+  }
   const caseChanged = hasResult && resultCase !== caseKey
   const terrainChanged = Boolean(timeline && !timeline.synthetic && timeline.terrainRevision &&
     terrain.document && timeline.terrainRevision !== terrain.document.revision)
@@ -700,12 +714,12 @@ function App() {
     setMarkerError(null)
     setSelectedMarkerId(id)
     setReportMessage('')
-    setReportView('flow')
+    setCaseTab('flow')
     setPlayingTimeline(false)
     setPointOpen(false)
     setTerrainOpen(false)
     setLayersOpen(false)
-    setPanel('report')
+    setPanel('modules')
   }, [])
   const focusIncidentPoint = (point: MapPoint) => {
     map.current?.easeTo({ center: point, zoom: Math.max(zoom, 15.5), duration: 350 })
@@ -718,8 +732,8 @@ function App() {
     setMarkerDraft({ caseKey: markerCaseKey, point })
     setMarkerError(null)
     setInteraction(null)
-    setReportView('flow')
-    setPanel('report')
+    setCaseTab('flow')
+    setPanel('modules')
   }, [markerCaseKey])
   const startMarker = () => {
     if (!incident.ready || markerRequest.current) return
@@ -847,6 +861,9 @@ function App() {
   const failed = status === 'data-error' || status === 'startup-error'
   const dotClass = failed ? 'warning-dot' : status === 'loading' ? 'loading-dot' : ''
   const lastSeen = caseInput.lastSeenUtc ? new Date(caseInput.lastSeenUtc) : null
+  const caseHeadline = caseInput.start && lastSeen && !Number.isNaN(lastSeen.getTime())
+    ? `${lastSeen.toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 마지막 확인${incident.markers.length ? `, 단서 ${incident.markers.length}건` : ''}`
+    : '마지막 확인 위치와 시각을 입력하세요'
   const caseSummary = [
     caseInput.start && lastSeen && !Number.isNaN(lastSeen.getTime())
       ? `${lastSeen.toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 확인`
@@ -854,6 +871,36 @@ function App() {
     `마커 ${incident.markers.length}`,
     `현장 보고 ${searchRecords.records.length}`,
   ].join(' · ')
+  const incidentFlow = <IncidentPanel input={caseInput} markers={incident.markers} reports={searchRecords.records} selected={selectedMarker}
+          draft={activeMarkerDraft} ready={incident.ready} pending={markerPending} visible={markersVisible}
+          hasCase={Boolean(reportCaseKey)} unassignedCount={unassigned.markers.length}
+          reportPointAvailable={Boolean(selectedMarker && validLocation(analysisGrid, selectedMarker.point))}
+          alreadyAdopted={Boolean(selectedMarker && caseInput.gpsAdoptions?.at(-1)?.markerId === selectedMarker.id &&
+            caseInput.lastSeenUtc === selectedMarker.atUtc && caseInput.start?.every((value, i) => value === selectedMarker.point[i]))}
+          onGpsReview={(marker, review) => {
+            if (marker.gps?.source) void persistMarker({ ...marker, gps: { ...marker.gps, review } }, 'edit')
+          }}
+          onGpsAdopt={adoptGps}
+          error={incident.error || (markerError?.caseKey === markerCaseKey ? markerError.message : '')}
+          onAttach={() => { void attachUnassignedMarkers() }} onRetry={incident.refresh}
+          onAdd={startMarker} onCancel={() => { setMarkerDraft(null); setMarkerError(null) }}
+          onSave={fields => {
+            if (!activeMarkerDraft) return
+            const id = activeMarkerDraft.marker?.id ?? (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'))
+            void persistMarker({ ...fields, point: activeMarkerDraft.point, caseKey: markerCaseKey, id },
+              activeMarkerDraft.marker ? 'edit' : 'add')
+          }}
+          onEdit={marker => { setMarkerError(null); setMarkerDraft({ caseKey: marker.caseKey, point: marker.point, marker }) }}
+          onDelete={marker => { void persistMarker(marker, 'delete') }}
+          onMarker={marker => { selectIncidentMarker(marker.id); setMarkersVisible(true); focusIncidentPoint(marker.point) }}
+          onMap={marker => { openPanel(null); setMarkersVisible(true); focusIncidentPoint(marker.point) }}
+          onStart={point => {
+            if (caseInput.start?.every((value, i) => value === point[i])) inspectPoint()
+            else openPanel(null)
+            focusIncidentPoint(point)
+          }}
+          onReport={openIncidentReport} onDraftReport={startReportFromMarker} onAnalysis={() => openAnalysis()}
+          onVisibility={() => setMarkersVisible(previous => !previous)} />
   return <div className="workspace">
     <AppBar caseSummary={caseSummary} regionId={region.id} regions={Object.values(regions)} onHome={home} badge="개발 미리보기"
       connection={{ label: connectionLabels[status], tone: failed ? 'warning' : status === 'loading' ? 'loading' : 'success' }}
@@ -863,10 +910,10 @@ function App() {
         window.location.assign(next.href)
       }} />
     <Rail groups={[[
-      { key: 'case', label: '사건', icon: MapPin, active: panel === 'modules', onClick: () => togglePanel('modules') },
+      { key: 'case', label: '사건', icon: MapPin, active: panel === 'modules' || interaction === 'marker-point', onClick: () => togglePanel('modules') },
       { key: 'analysis', label: '분석', icon: ChartArea, active: panel === 'results', onClick: () => togglePanel('results') },
       { key: 'area', label: '수색 구역', icon: Scan, active: panel === 'candidate' || interaction === 'candidate-area', onClick: () => togglePanel('candidate') },
-      { key: 'report', label: '현장 보고', icon: ClipboardCheck, active: panel === 'report' || interaction === 'report-point' || interaction === 'marker-point', onClick: () => togglePanel('report') },
+      { key: 'report', label: '현장 보고', icon: ClipboardCheck, active: panel === 'report' || interaction === 'report-point', onClick: () => togglePanel('report') },
     ], [
       { key: 'terrain', label: '통행', icon: Route, active: terrainOpen, onClick: () => terrainOpen ? closeTerrain() : openTerrain() },
       { key: 'measure', label: '측정', icon: Ruler, active: panel === 'measure' || interaction === 'measure', onClick: () => togglePanel('measure'), dot: hasVisibleMeasurements },
@@ -974,7 +1021,7 @@ function App() {
       </div>}
       {interaction === 'marker-point' && <div className="distance-prompt measure-prompt">
         <span role="status">{markerError?.message || '지도에서 마커를 남길 위치를 클릭하세요.'}</span>
-        <button onClick={() => openPanel('report')}>취소</button>
+        <button onClick={() => { setCaseTab('flow'); openPanel('modules') }}>취소</button>
       </div>}
       {interaction === 'report-point' && <div className="distance-prompt measure-prompt">
         <span role="status">{reportMessage || (reportKind === 'searched' ? '수색을 완료한 구역의 중심을 클릭하세요.' : '진입이 어려운 구역의 중심을 클릭하세요.')}</span>
@@ -985,7 +1032,7 @@ function App() {
         lastSeenUtc={caseInput.lastSeenUtc} terrain={terrain.document}
         resultLabel={resultNotice ? '입력·설정 변경 · 결과 확인 필요' : timeline ? timeline.synthetic ? '합성 예제 표시 중' : isAbmTimeline(timeline) ? 'ABM 결과 표시 중' : '시간별 결과 표시 중' : ring ? 'Ring 모델 결과 표시 중' : distanceRun ? '거리 기준 결과 표시 중' : '분석 전'}
         onClose={() => setPointOpen(false)} onConfirm={confirmLocation} onRemove={removeLocation}
-        onEdit={() => { setPointOpen(false); setPanel('modules') }} onPick={pickLocation} />}
+        onEdit={() => { setPointOpen(false); setCaseTab('info'); setPanel('modules') }} onPick={pickLocation} />}
       {candidateReturn ? <div className="fw-status-chip candidate-map-return"><ChartArea size={16} strokeWidth={1.5} aria-hidden />
         <span role="status">후보 {candidateReturn.id} · 지도에서 보는 중</span>
         <button onClick={() => openPanel('candidate')}>후보 비교로 돌아가기</button>
@@ -1027,18 +1074,21 @@ function App() {
     <ReportArea map={mapInstance} point={panel === 'report' && reportView === 'entry' && reportAvailable ? activeDraft?.point ?? null : null}
       radius={reportRadius} records={searchRecords.records} selectedId={panel === 'report' ? selectedRecord?.id : undefined} visible={reportRecordsVisible} />
     {comparison && <ReportArea map={baselineMap} point={null} radius={reportRadius} records={searchRecords.records} visible={reportRecordsVisible} />}
-    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body">
-      {panel === 'modules' && <>
-        {modelDemoAction}
-        {!region.liveAbm && <p className="field-help">20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
-        {timelineError && <p role="alert">{timelineError}</p>}
-        {caseSaveError && <p role="alert">{caseSaveError}</p>}
-        <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onInfo={inspectPoint}
-          onTime={lastSeenUtc => updateCase({ ...caseInput, lastSeenUtc })}
-          onRun={runDistance} onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings} liveAbm={region.liveAbm}
-          analysisStatus={analysis.status} terrain={terrainData} onRefreshData={refreshAnalysisData}
-          running={previewRunning} onPick={pickLocation} message={distanceMessage} />
-      </>}
+    {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : undefined}
+      onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body"
+      tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
+        tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }]} />
+        : panel === 'results' ? <Tabs id="analysis" label="분석 화면" value={analysisTab} onChange={setAnalysisTab}
+          tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }]} /> : undefined}
+      footer={panel === 'modules' && caseTab === 'info' ? <Button variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
+        onClick={() => openAnalysis()}>분석 실행</Button> : undefined}>
+      {panel === 'modules' && caseTab === 'info' && <TabPanel tabsId="case" value="info">
+        <CaseInfo input={caseInput} pendingLocation={Boolean(pendingLocation)} markers={incident.markers} markersReady={incident.ready}
+          message={distanceMessage} error={caseSaveError} onCoordinates={chooseLocation} onPick={pickLocation} onInfo={inspectPoint}
+          onTime={lastSeenUtc => updateCase({ ...caseInput, lastSeenUtc })} onAddClue={startMarker}
+          onClue={marker => { selectIncidentMarker(marker.id); setMarkersVisible(true); focusIncidentPoint(marker.point) }} />
+      </TabPanel>}
+      {panel === 'modules' && caseTab === 'flow' && <TabPanel tabsId="case" value="flow">{incidentFlow}</TabPanel>}
       {panel === 'measure' && <MeasurePanel measurements={measurements} selected={measurement} onSelect={setSelectedMeasure}
         onStart={() => startMeasure(false)} onNew={() => startMeasure(true)} onUndo={undoMeasure}
         onToggle={() => setMeasurements(previous => previous.map(item => item.id === measureId ? { ...item, visible: !item.visible } : item))}
@@ -1053,36 +1103,6 @@ function App() {
       {panel === 'report' && <ReportPanel view={reportView}
         sourceNote={activeDraft?.sourceMarkerId ? '지도 마커의 위치·시각·메모를 가져왔습니다. 수색 내용·반경·승인 근거를 확인하세요.' : undefined}
         onSourceMarker={sourceMarker ? () => selectIncidentMarker(sourceMarker.id) : undefined}
-        flow={<IncidentPanel input={caseInput} markers={incident.markers} reports={searchRecords.records} selected={selectedMarker}
-          draft={activeMarkerDraft} ready={incident.ready} pending={markerPending} visible={markersVisible}
-          hasCase={Boolean(reportCaseKey)} unassignedCount={unassigned.markers.length}
-          reportPointAvailable={Boolean(selectedMarker && validLocation(analysisGrid, selectedMarker.point))}
-          alreadyAdopted={Boolean(selectedMarker && caseInput.gpsAdoptions?.at(-1)?.markerId === selectedMarker.id &&
-            caseInput.lastSeenUtc === selectedMarker.atUtc && caseInput.start?.every((value, i) => value === selectedMarker.point[i]))}
-          onGpsReview={(marker, review) => {
-            if (marker.gps?.source) void persistMarker({ ...marker, gps: { ...marker.gps, review } }, 'edit')
-          }}
-          onGpsAdopt={adoptGps}
-          error={incident.error || (markerError?.caseKey === markerCaseKey ? markerError.message : '')}
-          onAttach={() => { void attachUnassignedMarkers() }} onRetry={incident.refresh}
-          onAdd={startMarker} onCancel={() => { setMarkerDraft(null); setMarkerError(null) }}
-          onSave={fields => {
-            if (!activeMarkerDraft) return
-            const id = activeMarkerDraft.marker?.id ?? (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'))
-            void persistMarker({ ...fields, point: activeMarkerDraft.point, caseKey: markerCaseKey, id },
-              activeMarkerDraft.marker ? 'edit' : 'add')
-          }}
-          onEdit={marker => { setMarkerError(null); setMarkerDraft({ caseKey: marker.caseKey, point: marker.point, marker }) }}
-          onDelete={marker => { void persistMarker(marker, 'delete') }}
-          onMarker={marker => { selectIncidentMarker(marker.id); setMarkersVisible(true); focusIncidentPoint(marker.point) }}
-          onMap={marker => { openPanel(null); setMarkersVisible(true); focusIncidentPoint(marker.point) }}
-          onStart={point => {
-            if (caseInput.start?.every((value, i) => value === point[i])) inspectPoint()
-            else openPanel(null)
-            focusIncidentPoint(point)
-          }}
-          onReport={openIncidentReport} onDraftReport={startReportFromMarker} onAnalysis={() => openAnalysis()}
-          onVisibility={() => setMarkersVisible(previous => !previous)} />}
         kind={reportKind} available={reportAvailable} point={activeDraft?.point ?? null} radius={reportRadius}
         elapsed={elapsed} radii={reportsForStep.map(report => report.radius)} adjusted={showAdjusted} pending={reportPending} message={reportMessage}
         fields={reportFields} records={searchRecords.records} selected={selectedRecord} visible={reportRecordsVisible}
@@ -1091,7 +1111,16 @@ function App() {
         onShowEffect={hasSelectedEffect ? showRecordEffect : undefined} onFields={setReportFields} onSelect={setSelectedReportId} onFocus={focusReport}
         onKind={kind => { setReportKind(kind); setReportDraft(null); setReportMessage('') }} onVisibility={() => setReportRecordsVisible(previous => !previous)}
         onPick={startReport} onRadius={setReportRadius} onToggle={() => setShowAdjusted(previous => !previous)} onApprove={approveReport} />}
-      {panel === 'results' && <section className="results-panel">
+      {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup" className="results-panel">
+        {!region.liveAbm && <p className="field-help">20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
+        {timelineError && <p role="alert">{timelineError}</p>}
+        <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onCase={() => { setCaseTab('info'); setPanel('modules') }}
+          onRun={runDistance} onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings} liveAbm={region.liveAbm}
+          analysisStatus={analysis.status} terrain={terrainData} onRefreshData={refreshAnalysisData}
+          running={previewRunning} />
+        {modelDemoAction}
+      </TabPanel>}
+      {panel === 'results' && analysisTab === 'result' && <TabPanel tabsId="analysis" value="result" className="results-panel">
         {hasResult ? <>
           <span className="method-chip">{timeline ? timeline.synthetic ? '동작 확인용 예제' : isAbmTimeline(timeline) ? timeline.label : '시간별 모델 결과' : ring ? 'Ring 모델 · 거리 기반 확률' : '거리 기준'}</span>
           <h3>{timeline ? `${elapsed} 후 위치 분포` : ring ? 'Ring 확률 지도가 표시됐습니다' : '거리 순위가 표시됐습니다'}</h3>
@@ -1146,7 +1175,7 @@ function App() {
         </> : <>
           <h3>아직 분석 결과가 없습니다</h3>
           <p>마지막 확인 위치와 시각을 정하면 분석할 수 있습니다.</p>
-          <button className="primary-action" onClick={() => setPanel('modules')}>확인 정보 입력</button>
+          <button className="primary-action" onClick={() => { setCaseTab('info'); setPanel('modules') }}>확인 정보 입력</button>
         </>}
         {(timeline?.abmPreview || baseline) && <section className="comparison-panel" aria-label="분석 비교">
           <h3>분석 비교</h3>
@@ -1168,7 +1197,7 @@ function App() {
           }}>시간 변화 예제 보기</button>
           <span className="field-help">합성 자료로 화면 동작 확인</span>
         </div>
-      </section>}
+      </TabPanel>}
       {panel === 'sources' && <section className="workspace-settings">
         <AnalysisDataStatus status={analysis.status} terrain={terrainData} onRefresh={refreshAnalysisData} />
         <div className="settings-section"><h3>좌표로 위치 지정</h3><CoordinateEntry point={caseInput.start} onSelect={chooseLocation} /></div>

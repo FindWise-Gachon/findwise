@@ -1,46 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { abmBehaviorLabels, isAbmBehavior, type AbmBehavior } from './abmBehavior'
-import { localDateTime, parseLastSeenTime, type CaseInput } from './case'
+import type { CaseInput } from './case'
 import { analysisBlockReason, type AnalysisStatus, type terrainAvailability } from './analysisStatus'
 import { AnalysisDataStatus } from './AnalysisDataStatus'
-
-function ConfirmTime({ utc, onConfirm, onCancel }: { utc: string; onConfirm: (utc: string) => void; onCancel?: () => void }) {
-  const local = localDateTime(utc)
-  const [date, setDate] = useState(local.slice(0, 10))
-  const [time, setTime] = useState(local.slice(11, 16))
-  const [invalid, setInvalid] = useState(false)
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  function chooseDay(daysAgo: number) {
-    const day = new Date()
-    day.setDate(day.getDate() - daysAgo)
-    setDate(localDateTime(day.toISOString()).slice(0, 10))
-    setInvalid(false)
-  }
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const value = parseLastSeenTime(date, time)
-    if (value) onConfirm(localDateTime(value).slice(0, 16) === local.slice(0, 16) ? utc : value)
-    else setInvalid(true)
-  }
-  return <form className="search-time" onSubmit={submit}>
-    <div className="confirm-time">
-      <label>확인 날짜<input type="text" inputMode="numeric" autoComplete="off" placeholder="20261109"
-        aria-describedby="last-seen-help" value={date} onChange={event => { setDate(event.target.value); setInvalid(false) }} /></label>
-      <label>확인 시간<input type="text" inputMode="numeric" autoComplete="off" placeholder="1430"
-        aria-describedby="last-seen-help" value={time} onChange={event => { setTime(event.target.value); setInvalid(false) }} /></label>
-    </div>
-    <div className="compact-actions time-shortcuts" role="group" aria-label="날짜 빠르게 선택">
-      <button type="button" className="secondary-action" onClick={() => chooseDay(0)}>오늘</button>
-      <button type="button" className="secondary-action" onClick={() => chooseDay(1)}>어제</button>
-    </div>
-    <p className="field-help" id="last-seen-help">24시간제 · 오후 2시 30분은 1430 또는 14:30 · {zone}</p>
-    {invalid && <p className="save-warning" role="alert">날짜와 시각을 확인해 주세요. 예: 2026-11-09, 14:30</p>}
-    <div className="compact-actions">
-      <button type="submit" className="primary-action">시각 확정</button>
-      {onCancel && <button type="button" className="secondary-action" onClick={onCancel}>변경 취소</button>}
-    </div>
-  </form>
-}
 
 export function CoordinateEntry({ point, onSelect }: { point: [number, number] | null; onSelect: (point: [number, number]) => void }) {
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -60,11 +22,11 @@ export type AbmOptions = { applyAccess: boolean; allowUnknown: boolean; behavior
 
 export type AnalysisSettings = { model: PreviewModel; hours: 1 | 2; abm: AbmOptions }
 
-export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunModel, modelSettings, onModelSettings, liveAbm, analysisStatus, terrain, onRefreshData, running, onPick, message }: {
+export function DistancePanel({ input, hasPending, onCase, onRun, onRunModel, modelSettings, onModelSettings, liveAbm, analysisStatus, terrain, onRefreshData, running }: {
   input: CaseInput
   hasPending: boolean
-  onInfo: () => void
-  onTime: (utc: string) => void
+  /** 위치·시각이 없을 때 ① 사건으로 돌아가는 버튼 */
+  onCase: () => void
   onRun: () => void
   onRunModel?: (model: PreviewModel, hours: 1 | 2, options: AbmOptions) => void
   modelSettings: AnalysisSettings
@@ -74,12 +36,8 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
   terrain: ReturnType<typeof terrainAvailability>
   onRefreshData: () => void
   running: PreviewModel | null
-  onPick: () => void
-  message: string
 }) {
-  const [editingTime, setEditingTime] = useState(false)
-  const timeConfirmed = Boolean(input.lastSeenUtc) && !editingTime
-  const lastSeen = localDateTime(input.lastSeenUtc)
+  const timeConfirmed = Boolean(input.lastSeenUtc)
   const { model, hours, abm } = modelSettings
   const setAbm = (options: Partial<AbmOptions>) => onModelSettings({ ...modelSettings, abm: { ...abm, ...options } })
   const modelName = model === 'ring' ? 'Ring 모델' : `ABM ${abmBehaviorLabels[abm.behavior]}`
@@ -89,30 +47,13 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
   const canRun = Boolean(input.start && timeConfirmed && !hasPending && !running && !blocked && (model !== 'abm' || liveAbm))
   return <section className="search-input">
     {onRunModel && <AnalysisDataStatus status={analysisStatus} terrain={terrain} onRefresh={onRefreshData} />}
-    {!input.start && <div className="workspace-next"><h3>어디를 먼저 살펴볼까요?</h3>
-      <p className="field-help">마지막 확인 위치와 시각을 입력하면 모델이 계산한 가능성 분포를 지도에서 볼 수 있어요.</p>
+    {(!input.start || !timeConfirmed || hasPending) && <div className="workspace-next">
+      <h3>마지막 확인 위치와 시각이 필요합니다</h3>
+      <p className="field-help">사건에서 위치와 시각을 정하면 여기서 모델을 골라 실행할 수 있어요.</p>
+      <button type="button" className="secondary-action" onClick={onCase}>사건으로 가기</button>
     </div>}
-    <div className="input-step"><span className="step-number">1</span><h3>마지막으로 본 위치</h3></div>
-    <div className="location-summary">
-      <strong>{hasPending ? '새 위치 확인이 필요합니다' : input.start ? '위치가 설정되었습니다' : '지도를 눌러 지정하세요'}</strong>
-      <div className="compact-actions">
-        <button className={input.start ? 'secondary-action' : 'primary-action'} onClick={onPick}>{input.start ? '위치 변경' : '지도에서 지정'}</button>
-        {(input.start || hasPending) && <button className="secondary-action" onClick={onInfo}>지점 정보</button>}
-      </div>
-    </div>
     {input.start && <>
-      <div className="input-step"><span className="step-number">2</span><h3>마지막으로 본 시각</h3></div>
-      {timeConfirmed ? <div className="time-confirmed">
-        <time dateTime={input.lastSeenUtc}>{lastSeen.slice(0, 10)} · {lastSeen.slice(11, 16)}</time>
-        <button type="button" className="secondary-action" onClick={() => setEditingTime(true)}>시각 변경</button>
-      </div> : <ConfirmTime utc={input.lastSeenUtc}
-        onConfirm={utc => {
-          if (utc !== input.lastSeenUtc) onTime(utc)
-          setEditingTime(false)
-        }}
-        onCancel={input.lastSeenUtc ? () => setEditingTime(false) : undefined} />}
       {timeConfirmed && <form className="search-time" onSubmit={event => { event.preventDefault(); if (canRun) onRunModel?.(model, hours, abm) }}>
-        <div className="input-step"><span className="step-number">3</span><h3>분석 실행</h3></div>
         {onRunModel && <>
           <label className="measure-picker">분석 모델
             <select value={model} onChange={event => onModelSettings({ ...modelSettings, model: event.target.value === 'abm' ? 'abm' : 'ring' })} disabled={Boolean(running)}>
@@ -168,6 +109,5 @@ export function DistancePanel({ input, hasPending, onInfo, onTime, onRun, onRunM
         </details> : <button className="primary-action" type="button" onClick={onRun} disabled={hasPending || Boolean(running)}>거리 순위 보기</button>}
       </form>}
     </>}
-    {message && <p role="status">{message}</p>}
   </section>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { GeoJSONSource, Map } from 'maplibre-gl'
 import type { FeatureCollection, Polygon } from 'geojson'
 import { analysisGrid } from './config'
@@ -10,10 +10,10 @@ import { formatElapsed } from './timeline'
 
 const formatDate = (utc: string) => new Date(utc).toLocaleString('ko-KR')
 
-export type ReportView = 'flow' | 'entry' | 'records'
+export type ReportView = 'entry' | 'records'
 
 export function ReportPanel({ view, kind, available, point, radius, elapsed, radii, adjusted, pending, message, fields, records,
-  selected, visible, storageError, flow, sourceNote, onSourceMarker, onPick, onRadius, onToggle, onApprove, onFields, onSelect, onFocus, onKind, onVisibility, onView, onAnalysis, onShowEffect }: {
+  selected, visible, storageError, sourceNote, onSourceMarker, onPick, onRadius, onToggle, onApprove, onFields, onSelect, onFocus, onKind, onVisibility, onView, onAnalysis, onShowEffect }: {
   view: ReportView
   kind: ReportKind
   available: boolean
@@ -29,7 +29,6 @@ export function ReportPanel({ view, kind, available, point, radius, elapsed, rad
   selected: SearchRecord | undefined
   visible: boolean
   storageError: string
-  flow: ReactNode
   sourceNote?: string
   onSourceMarker?: () => void
   onPick: () => void
@@ -49,14 +48,13 @@ export function ReportPanel({ view, kind, available, point, radius, elapsed, rad
   const searched = kind === 'searched'
   const requiresDev = searched && !import.meta.env.DEV
   return <section className="measure-panel">
-    <div className="panel-switch incident-tabs" role="group" aria-label="현장 보고 화면">
-      <button aria-pressed={view === 'flow'} onClick={() => onView('flow')}>사건 흐름</button>
+    <div className="panel-switch" role="group" aria-label="현장 보고 화면">
       <button aria-pressed={view === 'entry'} onClick={() => onView('entry')}>보고 작성</button>
       <button aria-pressed={view === 'records'} onClick={() => onView('records')}>승인 기록</button>
     </div>
     {storageError && <p role="alert">{storageError}</p>}
     {message && <p className="workspace-next" role="status">{message}</p>}
-    {view === 'flow' ? flow : view === 'records' ? <>
+    {view === 'records' ? <>
       {radii.length > 0 && <>
         <p className="field-help">이 시점에 반영한 보고 {radii.length}건</p>
         <label className="measure-visibility"><input type="checkbox" checked={adjusted} onChange={onToggle} />보고 반영 결과 표시</label>
