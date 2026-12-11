@@ -128,7 +128,7 @@ Region and grid settings live in `frontend/src/map/regions.ts`. The Bukhansan te
 
 Keep raw data, processed results, caches, evaluation data, and secrets out of Git. Keep public synthetic examples in `data/samples/` and record provenance and usage conditions in `data/catalog/`. Code licensing will be agreed by the team.
 
-A case-evaluation tool (`backend/app/radio/case_eval.py`) applies reports in order on top of a model result and measures distance to the find point; its rules are fixed before running and input file SHA-256 hashes are recorded. Results are recorded separately once the data arrive.
+A case-evaluation tool (`backend/app/radio/case_eval.py`) applies reports in order on top of a model result and measures distance to the find point; its rules are fixed before running and input file SHA-256 hashes are recorded. It is applied to Yosemite case YOSAR-2000-20003861; results are recorded separately after the final measurement.
 
 ## Documentation
 

@@ -1,0 +1,145 @@
+{
+ "schema_version": 1,
+ "description": "요세미티 사건 YOSAR-2000-20003861 구역명 사전(개발·평가용 초안). 이름과 좌표는 OSM Overpass 내보내기(2026-12-09T05:08:54Z, SHA-256 710ae1798149d41bb64737c2f457f880277ce18af6769bc0c033949c4dd16a9d)에서 가져온 지명의 대표점(선·면은 중심점)이며 측량값이 아니다. 반경은 지명이 가리키는 수색 범위 추정값이다. 발견점 1km 이내의 지명과 지하 수로(터널)는 시나리오가 정답을 직접 가리키지 않도록 뺐다. 데이터 © OpenStreetMap contributors (ODbL).",
+ "places": [
+  {
+   "name": "레이크 엘리너 캠프장",
+   "aliases": [
+    "Lake Eleanor Campground",
+    "엘리너 캠프장",
+    "엘리너 호수 캠프장"
+   ],
+   "lon": -119.8752618,
+   "lat": 37.9847574,
+   "radius_m": 150
+  },
+  {
+   "name": "엘리너 호수",
+   "aliases": [
+    "Lake Eleanor",
+    "레이크 엘리너",
+    "엘레너 호수"
+   ],
+   "lon": -119.8572415,
+   "lat": 37.9856192,
+   "radius_m": 500
+  },
+  {
+   "name": "엘리너 댐",
+   "aliases": [
+    "Lake Eleanor Dam",
+    "엘리너 호수 댐"
+   ],
+   "lon": -119.8800256,
+   "lat": 37.9741418,
+   "radius_m": 100
+  },
+  {
+   "name": "엘리너 개울",
+   "aliases": [
+    "Eleanor Creek",
+    "엘리너 크릭"
+   ],
+   "lon": -119.8801471,
+   "lat": 37.9760261,
+   "radius_m": 250
+  },
+  {
+   "name": "키비 개울",
+   "aliases": [
+    "Kibbie Creek",
+    "키비 크릭"
+   ],
+   "lon": -119.8692406,
+   "lat": 37.9866961,
+   "radius_m": 200
+  },
+  {
+   "name": "미겔 초원 소방도로",
+   "aliases": [
+    "Miguel Meadow Fire Road",
+    "미겔 메도우 소방도로"
+   ],
+   "lon": -119.8580696,
+   "lat": 37.969763,
+   "radius_m": 200
+  },
+  {
+   "name": "허클베리 트레일",
+   "aliases": [
+    "Huckleberry Trail",
+    "허클베리 등산로"
+   ],
+   "lon": -119.8920916,
+   "lat": 37.9895645,
+   "radius_m": 200
+  },
+  {
+   "name": "포레스트 루트 1N14",
+   "aliases": [
+    "Forest Route 1N14",
+    "1N14 임도",
+    "1N14"
+   ],
+   "lon": -119.8899908,
+   "lat": 37.968402,
+   "radius_m": 200
+  },
+  {
+   "name": "포레스트 루트 1N04Y",
+   "aliases": [
+    "Forest Route 1N04Y",
+    "1N04Y 임도",
+    "1N04Y"
+   ],
+   "lon": -119.894881,
+   "lat": 37.972525,
+   "radius_m": 200
+  },
+  {
+   "name": "체리 밸리 캠프장",
+   "aliases": [
+    "Cherry Valley Campground",
+    "체리밸리 캠프장"
+   ],
+   "lon": -119.91755,
+   "lat": 37.9870573,
+   "radius_m": 150
+  },
+  {
+   "name": "체리 오일 도로",
+   "aliases": [
+    "Cherry Oil Road",
+    "Forest Route 1N07",
+    "1N07 임도",
+    "1N07"
+   ],
+   "lon": -119.929665,
+   "lat": 37.9600355,
+   "radius_m": 200
+  },
+  {
+   "name": "포레스트 루트 1N97",
+   "aliases": [
+    "Forest Route 1N97",
+    "1N97 임도",
+    "1N97"
+   ],
+   "lon": -119.8966501,
+   "lat": 37.9588624,
+   "radius_m": 200
+  },
+  {
+   "name": "코튼우드 도로",
+   "aliases": [
+    "Cottonwood Road",
+    "Forest Route 1N04",
+    "1N04 임도",
+    "1N04"
+   ],
+   "lon": -119.936871,
+   "lat": 37.9835615,
+   "radius_m": 200
+  }
+ ]
+}
