@@ -29,6 +29,7 @@ import { ringGradient } from './map/ringOverlay'
 import { readRingResult, type RingResult } from './map/ring'
 import { ReportArea, ReportPanel, reportFormId, type RadioDraft, type ReportView, type ReviewInput } from './map/ReportPanel'
 import { changesProbability, missingFields, placedLocation, radioClient, radioEdits, readExtract, readRadioEvent, transcribeAudio, type RadioDecision, type RadioItem } from './map/radio'
+import { radioGazetteer } from './map/radioGazetteer'
 import { useRadioItems } from './map/useRadioItems'
 import { reportEffects } from './map/reportEffect'
 import { searchRecordAtPoint } from './map/reportMap'
@@ -760,7 +761,8 @@ function App() {
       const reportId = `r-${crypto.randomUUID().slice(0, 8)}`
       const received = { reporter: radioDraft.reporter.trim(), time: time.toISOString(), rawText: text, receivedAt: nowIso() }
       const payload = await radioApi({ action: 'extract', text, report_id: reportId, reporter: received.reporter, time: received.time,
-        ...(caseInput.start ? { reference_point: toProjected(analysisGrid, caseInput.start) } : {}) })
+        ...(caseInput.start ? { reference_point: toProjected(analysisGrid, caseInput.start) } : {}),
+        ...(radioGazetteer(region.id) ? { gazetteer: radioGazetteer(region.id) } : {}) })
       let { items, warnings } = readExtract(payload, received)
       if (!items.length && radioDraft.type !== '자동') {
         const event = { event_id: `${reportId}-0`, type: radioDraft.type, location: {}, confidence: '보통' as const, note: '', status: '승인 대기' as const }
