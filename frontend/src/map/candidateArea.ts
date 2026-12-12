@@ -12,6 +12,8 @@ export type AreaProbability =
   | { kind: 'palette'; indices: Uint8Array; palette: readonly number[] }
   | { kind: 'sparse'; cells: readonly (readonly [number, number])[] }
 
+export const areaName = (area: Pick<CandidateArea, 'id'>) => `구역 ${area.id}`
+
 export function candidateArea(id: number, a: Cell, b: Cell): CandidateArea {
   return {
     id,

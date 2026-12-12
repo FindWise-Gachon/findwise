@@ -1,0 +1,11 @@
+.run-list { display: grid; gap: 12px; }
+.run-list h3 { margin: 0; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.run-list ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.run-list li { display: grid; gap: 2px; padding: 10px 0; }
+.run-list li + li { border-top: 1px solid var(--fw-border-subtle); }
+.run-list__line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.run-list__line > span:first-child { font: var(--fw-text-body-strong); color: var(--fw-fg-default); }
+.run-list time { font-variant-numeric: tabular-nums; }
+.run-list small, .run-list__help, .run-list__empty { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.run-list__note { font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.run-list__current { font: var(--fw-text-label); color: var(--fw-accent-fg); }

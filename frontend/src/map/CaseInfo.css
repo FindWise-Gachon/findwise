@@ -1,0 +1,41 @@
+/* ① 사건 › 확인 정보. Figma 본문: 묶음 사이 24, 묶음 안 16. */
+.case-info { display: grid; gap: 24px; }
+.case-info__section { display: grid; gap: 16px; }
+.case-info__group { display: grid; gap: 8px; }
+.case-info__time { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.case-info__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.case-info__actions .fw-button--ghost:first-child { margin-left: -8px; }
+.case-info__spacer { flex: 1; }
+.case-info__note {
+  margin: 0;
+  font: var(--fw-text-caption);
+  letter-spacing: var(--fw-text-caption-tracking);
+  color: var(--fw-fg-muted);
+}
+.case-info__note--error { color: var(--fw-status-danger-fg); }
+.case-info .fw-field__input:read-only { cursor: default; }
+
+.case-info__clues { display: grid; gap: 4px; }
+.case-info__list-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.case-info__list-header h3 { margin: 0; display: flex; gap: 6px; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.case-info__list-header h3 span { color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; }
+.case-info__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.case-info__list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  border-radius: var(--fw-radius-sm);
+  background: transparent;
+  text-align: left;
+  color: var(--fw-fg-default);
+}
+.case-info__list li + li button { border-top: 1px solid var(--fw-border-subtle); border-radius: 0; }
+.case-info__list button:hover { background: var(--fw-bg-hover); }
+.case-info__list time { font: var(--fw-text-caption); color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.case-info__list strong { display: block; font: var(--fw-text-body-strong); }
+.case-info__list small { display: block; font: var(--fw-text-caption); color: var(--fw-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,0 +1,75 @@
+/* ③ 수색 구역 (Figma 157:7881) */
+.area-panel { display: grid; gap: 16px; align-content: start; }
+.area-panel > .fw-button { justify-self: start; }
+.area-panel__group { display: grid; gap: 8px; }
+.area-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.area-panel__header h3 { margin: 0; display: flex; gap: 6px; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.area-panel__header h3 span { color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; }
+.area-panel__note, .area-panel__empty { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.area-panel__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.area-panel__list button {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: var(--fw-radius-md);
+  background: transparent;
+  color: var(--fw-fg-default);
+  text-align: left;
+  cursor: pointer;
+}
+.area-panel__list button:hover { background: var(--fw-bg-hover); }
+.area-panel__list button[aria-pressed='true'] { background: var(--fw-accent-subtle); }
+.area-panel__rank { font: var(--fw-text-caption); color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; }
+.area-panel__main { display: grid; gap: 6px; min-width: 0; }
+.area-panel__name { font: var(--fw-text-body-strong); }
+.area-panel__bar { display: block; height: 4px; border-radius: var(--fw-radius-full); background: var(--fw-border-subtle); overflow: hidden; }
+.area-panel__bar span { display: block; height: 100%; border-radius: inherit; background: var(--fw-accent-solid); }
+.area-panel__value { display: grid; justify-items: end; min-width: 64px; }
+.area-panel__value strong { font: var(--fw-text-body-strong); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.area-panel__value small { font: var(--fw-text-caption); color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; }
+.area-panel__actions { display: flex; gap: 8px; }
+.area-panel__options { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--fw-border-subtle); }
+.area-panel__options p { margin: 0 0 8px; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+
+/* 구역 상세 (Figma 157:8158 Detail pane) */
+.workspace .area-detail {
+  position: absolute;
+  z-index: 4;
+  top: 16px;
+  right: 16px;
+  width: 320px;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  border: 1px solid var(--fw-border-subtle);
+  border-radius: var(--fw-radius-lg);
+  background: var(--fw-bg-panel);
+  box-shadow: var(--fw-elevation-float);
+  color: var(--fw-fg-default);
+}
+.map-area:has(.area-detail) .fw-map-corner { right: 352px; }
+.area-detail__header { display: flex; justify-content: space-between; gap: 8px; padding: 20px 20px 8px; }
+.area-detail__header h2 { margin: 2px 0; font: var(--fw-text-title); }
+.area-detail__eyebrow, .area-detail__summary { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.area-detail__actions { display: flex; gap: 4px; padding: 0 16px 12px; border-bottom: 1px solid var(--fw-border-subtle); }
+.area-detail__body { display: grid; gap: 20px; padding: 20px; }
+.area-detail__hero { display: grid; gap: 4px; }
+.area-detail__hero p { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.area-detail__hero strong { font-size: 36px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.area-detail__hero span { font: var(--fw-text-body); color: var(--fw-accent-fg); font-variant-numeric: tabular-nums; }
+.area-detail__rows { margin: 0; display: grid; }
+.area-detail__rows div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--fw-border-subtle); }
+.area-detail__rows dt { font: var(--fw-text-body); color: var(--fw-fg-muted); }
+.area-detail__rows dd { margin: 0; font: var(--fw-text-body); text-align: right; }
+.area-detail__report { display: grid; gap: 8px; }
+.area-detail__report h3 { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.area-detail__report button { display: grid; gap: 2px; padding: 8px; margin: 0 -8px; border: 0; border-radius: var(--fw-radius-md); background: transparent; text-align: left; color: inherit; cursor: pointer; }
+.area-detail__report button:hover { background: var(--fw-bg-hover); }
+.area-detail__report strong { font: var(--fw-text-body-strong); }
+.area-detail__report small, .area-detail__note { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
