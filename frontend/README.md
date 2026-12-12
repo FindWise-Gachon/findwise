@@ -44,6 +44,9 @@ npm run preview
 
 - src/App.tsx: 작업 공간과 UI 상태.
 - src/App.css, src/index.css: 화면 스타일.
+- src/tokens.css: 새 디자인 시스템 토큰(`--fw-*` CSS 변수: 색·글꼴·글자 크기·간격·모서리·그림자). 값은 Figma 변수와 `docs/design-system.md` 1장을 따릅니다. 지금은 정의만 있고 화면에는 아직 적용하지 않았습니다.
+- src/ui/: 새 디자인 시스템의 기본 컴포넌트(`Button`, `IconButton`, `Badge`, `TextField`, `Select`, `Checkbox`, `Switch`, `Segmented`, `Callout`, `StaleBanner`, `ModeBanner`, `ConfirmDialog`, `Tooltip`, `Tabs`, `Disclosure`)와 스타일(`ui.css`). 토큰만 사용하며, 기존 화면에는 아직 쓰지 않습니다.
+- preview.html, src/ui/preview/: 컴포넌트 미리보기 페이지. `npm run dev` 후 `/preview.html`에서 봅니다. 빌드 결과물에는 들어가지 않습니다.
 - src/map/MapView.tsx: 지도 생명주기와 레이어 표시.
 - `src/map/config.ts`에 지역·자료 제공처·기본 설정·분석 격자 정의를 둡니다.
 - `src/map/grid.ts`는 격자 기하와 좌표를 계산하고 `src/map/status.ts`는 연결 상태를 관리합니다.
