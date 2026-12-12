@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseLastSeenTime, readyCase, readCase, validLocation } from '../src/map/case.ts'
+import { parseLastSeenTime, readyCase, readCase, readSavedCases, validLocation } from '../src/map/case.ts'
 import { searchCaseKey } from '../src/map/searchRecord.ts'
 import type { GpsAdoption } from '../src/map/gps.ts'
 import { toLngLat, type GridSpec } from '../src/map/grid.ts'
@@ -50,4 +50,12 @@ test('keeps the original case key and audit after adopting a GPS signal', () => 
   assert.equal(searchCaseKey(grid.id, adopted), searchCaseKey(grid.id, initial))
   const first = { ...adopted, gpsAdoptions: [{ ...adoption, previous: null }] }
   assert.equal(searchCaseKey(grid.id, first), searchCaseKey(grid.id, { start: updatedPoint, lastSeenUtc: adoption.atUtc }))
+})
+
+test('retains separate cases with identical confirmation information', () => {
+  const one = { start: point, lastSeenUtc: '2026-11-05T00:00:00.000Z', recordKey: 'case-1' }
+  const two = { ...one, recordKey: 'case-2' }
+  assert.deepEqual(readSavedCases(one, grid), [])
+  assert.deepEqual(readSavedCases({ ...two, savedCases: [one, two, null] }, grid), [one, two])
+  assert.notEqual(searchCaseKey(grid.id, one), searchCaseKey(grid.id, two))
 })

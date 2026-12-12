@@ -8,6 +8,23 @@ export type CandidateArea = {
   lastColumn: number
 }
 
+export const candidateLimit = 10
+
+export function readCandidateAreas(value: unknown, grid: GridSpec): CandidateArea[] {
+  if (!Array.isArray(value)) return []
+  const areas: CandidateArea[] = []
+  for (const area of value) {
+    if (!area || typeof area !== 'object') continue
+    const { id, firstRow, lastRow, firstColumn, lastColumn } = area as CandidateArea
+    if (![id, firstRow, lastRow, firstColumn, lastColumn].every(Number.isSafeInteger) ||
+        id <= 0 || firstRow < 0 || firstColumn < 0 || lastRow >= grid.rows || lastColumn >= grid.columns ||
+        lastRow < firstRow || lastColumn < firstColumn || areas.some(item => item.id === id)) continue
+    areas.push({ id, firstRow, lastRow, firstColumn, lastColumn })
+    if (areas.length === candidateLimit) break
+  }
+  return areas
+}
+
 export type AreaProbability =
   | { kind: 'palette'; indices: Uint8Array; palette: readonly number[] }
   | { kind: 'sparse'; cells: readonly (readonly [number, number])[] }

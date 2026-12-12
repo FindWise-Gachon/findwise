@@ -64,6 +64,10 @@ export async function appendSearchRecord(record: NewSearchRecord, expectedHead: 
         if (previous.some(item => item.duplicateKey === record.duplicateKey)) throw new Error('같은 시각과 원문의 보고가 이미 승인됐습니다.')
         let next: SearchRecord
         if (record.kind === 'searched') {
+          const { runKey, eventId } = record
+          if (eventId && previous.some(item => item.kind === 'searched' && item.runKey === runKey && item.eventId === eventId)) {
+            throw new Error('이 보고는 현재 실행에 이미 승인됐습니다.')
+          }
           const latest = latestSearchRecord(previous, record.runKey, record.stepSeconds)
           if (latest?.id !== expectedHead) throw new Error('다른 창의 보고가 먼저 반영됐습니다. 기록을 확인한 뒤 다시 승인해 주세요.')
           next = { ...record, sequence: (latest?.sequence ?? 0) + 1 }

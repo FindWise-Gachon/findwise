@@ -254,7 +254,21 @@ function PendingCard({ item, reviewer, abmNote, busy, picked, onReviewer, onRevi
   </article>
 }
 
-function DoneCard({ item, record, onFocus }: { item: RadioItem; record?: SearchRecord; onFocus: (record: SearchRecord) => void }) {
+function DoneCard({ item, record, activeRunKey, activeStep, showAdjusted, reapplied, reviewer, busy, onReviewer, onReapprove, onFocus }: {
+  item: RadioItem; record?: SearchRecord; activeRunKey: string; activeStep?: number; showAdjusted: boolean
+  reapplied: boolean; reviewer: string; busy: boolean; onReviewer: (value: string) => void
+  onReapprove: (item: RadioItem, input: ReviewInput) => void
+  onFocus: (record: SearchRecord) => void
+}) {
+  const [rechecking, setRechecking] = useState(false)
+  const [reason, setReason] = useState('')
+  const canReapprove = record?.kind === 'searched' && record.runKey !== activeRunKey && Boolean(activeRunKey) && !reapplied
+  const application = record?.kind === 'searched'
+    ? !activeRunKey ? '현재 확인할 수 있는 ABM 결과 없음'
+      : record.runKey !== activeRunKey ? (reapplied ? '현재 실행에서 다시 승인됨' : '이전 실행에 반영 · 현재 실행에 미반영')
+      : record.stepSeconds !== activeStep ? '현재 실행의 다른 시점에 반영'
+      : showAdjusted ? '현재 시점에 반영' : '현재 시점에 반영 · 지도에서 보정 표시 꺼짐'
+    : ''
   const review = item.review!
   const status = radioStatus(item)
   return <article className="report-panel__card" aria-label={`${radioTitle(item)} ${status}`}>
@@ -263,8 +277,20 @@ function DoneCard({ item, record, onFocus }: { item: RadioItem; record?: SearchR
     <dl className="report-panel__facts is-review">
       <div><dt>검토</dt><dd>{review.reviewer}, {clockOf(review.at)} {review.decision === '수정' ? '수정 후 승인' : review.decision}</dd></div>
       {review.reason && <div><dt>승인 근거</dt><dd>{review.reason}</dd></div>}
-      <div><dt>반영</dt><dd>{review.effect}</dd></div>
+      <div><dt>{application ? '승인 당시 반영' : '반영'}</dt><dd>{review.effect}</dd></div>
+      {application && <div><dt>현재 지도</dt><dd>{application}</dd></div>}
     </dl>
+    {canReapprove && (rechecking ? <>
+      <div className="report-panel__review">
+        <TextField label="검토자" maxLength={80} value={reviewer} onChange={event => onReviewer(event.target.value)} />
+        <TextField label="재승인 근거" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} />
+      </div>
+      <div className="report-panel__decisions">
+        <Button disabled={busy} onClick={() => setRechecking(false)}>취소</Button>
+        <Button variant="primary" disabled={busy || !reviewer.trim() || !reason.trim()}
+          onClick={() => onReapprove(item, { reviewer, reason })}>현재 시점에 승인</Button>
+      </div>
+    </> : <Button size="sm" disabled={busy} onClick={() => setRechecking(true)}>현재 실행에서 다시 검토</Button>)}
     {record ? <Button size="sm" variant="ghost" icon={Crosshair} onClick={() => onFocus(record)}>지도에서 보기</Button>
       : <p className="report-panel__checked"><Check size={14} strokeWidth={1.5} aria-hidden />기록 확인됨</p>}
   </article>
@@ -275,8 +301,8 @@ const filters: { value: Filter; label: string }[] = [{ value: 'all', label: '전
   { value: '수정 후 승인', label: '수정 후 승인' }, { value: '거절', label: '거절' }, { value: '기록만', label: '기록만' }]
 
 /** ④ 현장 보고 패널 본문. 탭과 아래 버튼은 PanelShell이 그린다 */
-export function ReportPanel({ view, draft, items, records, reviewer, busy, transcribing, message, error, abmNote, picked, selectedId,
-  onDraft, onSubmit, onPickDraft, onAudio, onRetranscribe, onReviewer, onReview, onPickItem, onSelect, onFocus }: {
+export function ReportPanel({ view, draft, items, records, reviewer, busy, transcribing, message, error, abmNote, activeRunKey, activeStep, showAdjusted, picked, selectedId,
+  onDraft, onSubmit, onPickDraft, onAudio, onRetranscribe, onReviewer, onReview, onReapprove, onPickItem, onSelect, onFocus }: {
   view: ReportView
   draft: RadioDraft
   items: readonly RadioItem[]
@@ -288,6 +314,9 @@ export function ReportPanel({ view, draft, items, records, reviewer, busy, trans
   error: string
   /** 수색 완료·흔적 발견을 지금 반영할 수 없는 이유. 빈 문자열이면 반영할 수 있다 */
   abmNote: string
+  activeRunKey: string
+  activeStep?: number
+  showAdjusted: boolean
   picked: { id: string; point: MapPoint } | null
   selectedId: string
   onDraft: (draft: RadioDraft) => void
@@ -297,6 +326,7 @@ export function ReportPanel({ view, draft, items, records, reviewer, busy, trans
   onRetranscribe?: () => void
   onReviewer: (value: string) => void
   onReview: (item: RadioItem, decision: RadioDecision, input: ReviewInput) => void
+  onReapprove: (item: RadioItem, input: ReviewInput) => void
   onPickItem: (id: string) => void
   onSelect: (id: string) => void
   onFocus: (record: SearchRecord) => void
@@ -321,7 +351,10 @@ export function ReportPanel({ view, draft, items, records, reviewer, busy, trans
           <h3 id="report-records-title" className="report-panel__heading">기록 <span>{items.length - pending.length}</span></h3>
           <Select aria-label="상태로 거르기" value={filter} onChange={setFilter} options={filters} className="report-panel__filter" />
         </div>
-        {open && <DoneCard key={open.id} item={open} record={records.find(record => record.id === open.review?.recordId)} onFocus={onFocus} />}
+        {open && <DoneCard key={open.id} item={open} record={records.find(record => record.id === open.review?.recordId)}
+          activeRunKey={activeRunKey} activeStep={activeStep} showAdjusted={showAdjusted}
+          reapplied={records.some(record => record.kind === 'searched' && record.runKey === activeRunKey && record.eventId === open.event.event_id)}
+          reviewer={reviewer} busy={busy} onReviewer={onReviewer} onReapprove={onReapprove} onFocus={onFocus} />}
         {done.length > 1 && <ul className="report-panel__list">
           {done.filter(item => item !== open).map(item => {
             const status = radioStatus(item)
