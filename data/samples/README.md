@@ -14,7 +14,7 @@
 | `radio-gazetteer-example.json` | 구역명 사전(합성) | - | 시험지 위치 확정 시험용. 요세미티 격자 안의 임의 좌표이며 실제 지명의 위치가 아님 |
 | `radio-gazetteer-bukhansan.json` | 구역명 사전(북한산, 개발용) | 19곳 | 지도 서비스에서 확인한 대략 좌표(2026-12-05). 격자 `bukhansan---test-grid`(EPSG:5179)용이며 측량값이 아님. 사건 지역이 정해지면 주변 지명을 추가 |
 | `radio-gazetteer-yosar-2000-20003861.json` | 구역명 사전(요세미티 3번 사건, 평가용) | 13곳 | OpenStreetMap 지명의 실제 위경도(© OpenStreetMap contributors, 받은 날짜: 2026-12-10). 격자 YOSAR-2000-20003861(EPSG:32611)용이며 발견점 1km 이내 지명은 제외. SHA-256 `b5a31227f1e6d22eb79ba31f7f94794bf6d80c3a0d416f1805377dc2b08782a0` |
-| `radio-gazetteer-seorak.json` | 구역명 사전(설악산, 시연용) | 15곳 | 인터넷 지도 서비스에서 확인한 대략 좌표(2026-12-12). 격자 `SEORAK-2023-0526-01`(EPSG:5179)용이며 측량값이 아님. 발견 장소(작은형제바위골, 발견점에서 약 450 m)는 평가 정답과 겹쳐 제외. "한계령삼거리"는 한계령으로 잡히므로 시나리오에 쓰지 않음. SHA-256(저장소 LF 기준) `695e35baba8d54465a4a95a0917b4b84723573582d0b84ed773cc05e7a77de96` |
+| `radio-gazetteer-seorak.json` | 구역명 사전(설악산, 시연용) | 15곳 | 인터넷 지도 서비스에서 확인한 대략 좌표(2026-12-12). 격자 `SEORAK-2023-0526-01`(EPSG:5179)용이며 측량값이 아님. 발견 장소(작은형제바위골, 발견점에서 약 450 m)는 평가 정답과 겹쳐 제외. "한계령삼거리"는 한계령으로 잡히므로 시나리오에 쓰지 않음. x, y 포함(lon/lat를 EPSG:5179로 변환한 값, 배포 서버에 좌표 변환 라이브러리가 없기 때문). 변환 전 해시 695e35ba…. SHA-256(저장소 LF 기준) `7cb51b41005e0dc965570a3f59d1b0adaf0cd91f610fcfff8c914fe2dde8ab38` |
 | `radio-time-test-set.tsv` | 시간 측정 문항표 | 12 | 무전 평가 6(음성 vs 수동 위치 지정). 상대 위치 8, 위치 불명 4. SHA-256 `79cdfc313b7085ebdfad6a20844b7619174148eacbd6a89a9c8f3b8c8cf2d6ab` |
 | `compute_location_error.py` | 계산 도구 | - | 목표 좌표와 위치 오차(m) 계산. SHA-256 `fd4e62483b7496a417b96df66e36428b7dafb9e9512686f818e91ba7303e9d42` |
 
