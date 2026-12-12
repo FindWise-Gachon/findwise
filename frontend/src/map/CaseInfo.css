@@ -39,3 +39,15 @@
 .case-info__list time { font: var(--fw-text-caption); color: var(--fw-fg-muted); font-variant-numeric: tabular-nums; padding-top: 2px; }
 .case-info__list strong { display: block; font: var(--fw-text-body-strong); }
 .case-info__list small { display: block; font: var(--fw-text-caption); color: var(--fw-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.case-actions {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.case-actions > .fw-field {
+  width: 100%;
+}

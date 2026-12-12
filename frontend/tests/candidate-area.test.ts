@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { candidateArea, candidateExtent, candidateMass, candidateSize, orderCandidates } from '../src/map/candidateArea.ts'
+import { candidateArea, candidateExtent, candidateMass, candidateSize, orderCandidates, readCandidateAreas } from '../src/map/candidateArea.ts'
 import type { GridSpec } from '../src/map/grid.ts'
 
 const grid: GridSpec = { id: 'test', crs: 'EPSG:32611', projection: 'test', origin: [100, 200], cellSizeM: 6, rows: 3, columns: 4 }
@@ -35,4 +35,10 @@ test('sorts by exact model probability, area, or creation without treating missi
   assert.deepEqual(ids('size'), [4, 2, 3, 1, 5])
   assert.deepEqual(ids('created'), [1, 2, 3, 4, 5])
   assert.deepEqual(candidates.map(area => area.id), [4, 3, 2, 1, 5])
+})
+
+test('restores saved area boundaries and discards duplicate IDs and invalid rectangles', () => {
+  const saved = JSON.parse(JSON.stringify([area, area, { ...area, id: 2, lastRow: 3 },
+    { ...area, id: 3, firstColumn: 3 }, null]))
+  assert.deepEqual(readCandidateAreas(saved, grid), [area])
 })

@@ -93,3 +93,17 @@ test('a read transaction must complete before restored records become available'
   }
   assert.equal((await loadSearchRecords('read-abort', grid)).length, 1)
 })
+
+test('an approved radio event can be reviewed for a new run only once', async () => {
+  const first = { ...report('reapproval'), eventId: 'r-123' }
+  first.duplicateKey = reportDuplicateKey(first.searchedAtUtc, first.rawText, first.eventId)
+  await appendSearchRecord(first, undefined, grid)
+  const nextRun = 'b'.repeat(64)
+  const later = { ...first, id: 'reapproval:later', runKey: nextRun,
+    duplicateKey: reportDuplicateKey(first.searchedAtUtc, first.rawText, first.eventId, nextRun) }
+  await appendSearchRecord(later, undefined, grid)
+  await assert.rejects(appendSearchRecord({ ...later, id: 'reapproval:retry', stepSeconds: 3600 }, undefined, grid), /이미 승인/)
+  await assert.rejects(appendSearchRecord({ ...first, id: 'reapproval:legacy-retry',
+    duplicateKey: reportDuplicateKey(first.searchedAtUtc, first.rawText, first.eventId, runKey) }, undefined, grid), /이미 승인/)
+  assert.equal((await loadSearchRecords('reapproval', grid)).length, 2)
+})

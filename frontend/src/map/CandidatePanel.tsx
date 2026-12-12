@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { Marker, type GeoJSONSource, type Map, type MapMouseEvent } from 'maplibre-gl'
 import type { FeatureCollection, Point, Polygon } from 'geojson'
-import { areaName, candidateArea, candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
+import { candidateLimit, areaName, candidateArea, candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
 import type { ReportEffect } from './reportEffect'
 import { cellCenter, projectedRectangle, projectedToCell, toLngLat, toProjected, type Cell, type GridSpec } from './grid'
 import { Crosshair, Scan, Trash2, X } from 'lucide-react'
@@ -25,7 +25,6 @@ function difference(before: number, after: number) {
   const amount = Math.abs(points) < .1 ? '0.1%p 미만' : `${numberFormat.format(Math.abs(points))}%p`
   return { up: points > 0, amount }
 }
-export const candidateLimit = 10
 
 export type CandidateSource = { label: string; explanation: string; probability: AreaProbability }
 
