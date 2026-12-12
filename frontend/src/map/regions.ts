@@ -40,6 +40,18 @@ export const regions: Record<string, Region> = {
       origin: [944870, 1973250], cellSizeM: 10, rows: 2000, columns: 2000,
     }),
   },
+  'seorak-20km': {
+    id: 'seorak-20km', name: '설악산 · 20km', shortName: '설악산', placeName: 'Seoraksan',
+    location: '한국 · 강원', placeContext: 'South Korea', center: [128.4893, 38.14655], zoom: 12,
+    terrainAsset: 'seorak-20km.geojson', terrain: pendingTerrain, terrainImages: null,
+    demFile: 'seorak-20km-terrain.npz', demEnv: 'FINDWISE_SEORAK_20KM_DEM_NPZ', liveAbm: false,
+    modelDemo: { asset: 'seorak-abm-24h-15m-v1.json', directory: 'seorak/SEORAK-2023-0526-01/abm-seorak-24h-15m-v1' },
+    grid: validateGrid({
+      id: 'SEORAK-2023-0526-01', crs: 'EPSG:5179',
+      projection: '+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 +ellps=GRS80 +units=m +no_defs +type=crs',
+      origin: [1076685.7936216195, 2026722.5129916077], cellSizeM: 10, rows: 2000, columns: 2000,
+    }),
+  },
   'yosemite-valley': {
     id: 'yosemite-valley', name: '요세미티 · 기존 6km', shortName: '요세미티', placeName: 'Yosemite Valley',
     location: '미국 · 캘리포니아', placeContext: 'California', center: [-119.59, 37.745] as [number, number], zoom: 12,
