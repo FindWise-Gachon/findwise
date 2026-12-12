@@ -141,6 +141,19 @@ class SequentialTests(unittest.TestCase):
         self.assertGreater(res["final"]["update"]["rate"], res["final"]["none"]["rate"])
 
 
+    def test_baseline_memory_equals_exclude_without_location_error(self):
+        # 미반영이 배정한 구역을 기억하면, 위치 오차가 없을 때 단순 제외와 같은 구역을 같은 순서로 수색한다
+        cfg = replace(self.CFG, trials=200, steps=6, location_error_m=0.0)
+        by_step = run_sequential(cfg, SMALL, small_prior())["detection_by_step"]
+        self.assertEqual(by_step["none"], by_step["exclude"])
+
+    def test_old_baseline_repeats_same_zone_and_is_not_better_than_memory(self):
+        cfg = replace(self.CFG, trials=200, steps=6)
+        with_memory = run_sequential(cfg, SMALL, small_prior())["final"]["none"]["rate"]
+        repeat = run_sequential(replace(cfg, baseline_memory=False), SMALL, small_prior())["final"]["none"]["rate"]
+        self.assertLessEqual(repeat, with_memory)
+
+
 class BudgetTests(unittest.TestCase):
     CFG = SimConfig(trials=150, steps=4, radius_m=250.0, seed=11)
 
