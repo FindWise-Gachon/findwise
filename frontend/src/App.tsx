@@ -10,13 +10,14 @@ import { isClock } from './map/clockInput'
 import { localDateTime, readCase, readSavedCases, readyCase, validLocation, type CaseInput } from './map/case'
 import { TerrainPanel } from './map/TerrainPanel'
 import { PointInfo } from './map/PointInfo'
-import { abmBehaviorLabels } from './map/abmBehavior'
 import { DistancePanel, CoordinateEntry, type AbmOptions, type AnalysisSettings, type PreviewModel } from './map/DistancePanel'
 import { distanceBands, distanceModelVersion, rankByDistance, type DistanceRun } from './map/distance'
 import { MeasureLayer, MeasurePanel } from './map/MeasurePanel'
 import { appendMeasurePoint, formatMeasure, measureMeters, type MapPoint, type Measurement } from './map/measure'
 import { areaName, candidateArea, candidateExtent, candidateLimit, candidateMass, readCandidateAreas, type CandidateArea, type CandidateOrder } from './map/candidateArea'
 import { AreaDetail, CandidateLayer, CandidatePanel, type CandidateSource } from './map/CandidatePanel'
+import { AreaEvidence, ClueConnections, SituationBrief } from './map/SearchEvidence'
+import { readClueConnections, sameConnection, updateClueConnection, type ClueConnection } from './map/evidenceRecords'
 import { compareAbmRuns } from './map/compare'
 import { ComparisonCaption, ComparisonControls } from './map/ComparisonControls'
 import { MapView } from './map/MapView'
@@ -48,6 +49,7 @@ import { CaseInfo } from './map/CaseInfo'
 import { AnalysisResult } from './map/AnalysisResult'
 import { analysisFormId, analysisRunState } from './map/analysisRun'
 import { Callout } from './ui/Callout'
+import { Disclosure } from './ui/Disclosure'
 import { ModeBanner } from './ui/ModeBanner'
 import { RunList, runLimit, type AnalysisRun } from './map/RunList'
 import { Segmented } from './ui/Segmented'
@@ -120,13 +122,15 @@ function initialCase(): CaseInput {
 }
 
 function loadAreas(key: string) {
+  let raw: string | null = null
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+    raw = localStorage.getItem(key)
+    const saved = JSON.parse(raw ?? 'null')
     const areas = readCandidateAreas(saved?.areas, analysisGrid)
     const sequence = Number.isSafeInteger(saved?.sequence) && saved.sequence >= 0 ? saved.sequence : 0
-    return { key, areas, sequence: Math.max(sequence, ...areas.map(area => area.id)) }
+    return { key, raw, areas, sequence: Math.max(sequence, ...areas.map(area => area.id)), connections: readClueConnections(saved?.connections) }
   } catch {
-    return { key, areas: [], sequence: 0 }
+    return { key, raw, areas: [], sequence: 0, connections: [] }
   }
 }
 
@@ -153,14 +157,13 @@ function App() {
     model: 'ring', hours: 1, abm: { applyAccess: true, allowUnknown: true, behavior: 'rw', slopeLimit: null },
   })
   const [previewRunning, setPreviewRunning] = useState<PreviewModel | null>(null)
+  const [previewError, setPreviewError] = useState('')
   const previewRequest = useRef<AbortController | null>(null)
   const cancelPreview = useCallback(() => {
-    if (previewRequest.current) {
-      previewRequest.current.abort()
-      setDistanceMessage('')
-    }
+    previewRequest.current?.abort()
     previewRequest.current = null
     setPreviewRunning(null)
+    setPreviewError('')
   }, [])
   const caseKey = JSON.stringify(caseInput)
   const reportCaseKey = searchCaseKey(analysisGrid.id, caseInput)
@@ -232,7 +235,7 @@ function App() {
   const [timelineError, setTimelineError] = useState('')
   const [demoLoading, setDemoLoading] = useState(false)
   const [reportView, setReportView] = useState<ReportView>('entry')
-  const [caseTab, setCaseTab] = useState<'info' | 'flow'>('info')
+  const [caseTab, setCaseTab] = useState<'info' | 'flow' | 'brief'>('info')
   const [analysisTab, setAnalysisTab] = useState<'setup' | 'result' | 'compare'>('setup')
   const [runs, setRuns] = useState<AnalysisRun[]>([])
   const [effectId, setEffectId] = useState('')
@@ -269,17 +272,35 @@ function App() {
   if (areaState.key !== areaStorageKey) setAreaState(loadAreas(areaStorageKey))
   const candidates = areaState.areas
   const [candidateError, setCandidateError] = useState('')
-  const saveAreas = useCallback((areas: CandidateArea[], sequence: number) => {
+  const saveAreas = useCallback((areas: CandidateArea[], sequence: number, connections = areaState.connections) => {
+    const raw = JSON.stringify({ areas, sequence, connections })
     try {
-      localStorage.setItem(areaStorageKey, JSON.stringify({ areas, sequence }))
+      if (localStorage.getItem(areaStorageKey) !== areaState.raw) {
+        setAreaState(loadAreas(areaStorageKey))
+        setCandidateError('다른 창에서 수색 구역이나 근거가 변경되었습니다. 새 내용을 확인한 뒤 다시 시도해 주세요.')
+        return false
+      }
+      localStorage.setItem(areaStorageKey, raw)
     } catch {
-      setCandidateError('수색 구역을 저장하지 못했습니다. 브라우저 저장소를 확인해 주세요.')
+      setCandidateError('수색 구역과 근거를 저장하지 못했습니다. 브라우저 저장소를 확인해 주세요.')
       return false
     }
     setCandidateError('')
-    setAreaState({ key: areaStorageKey, areas, sequence })
+    setAreaState({ key: areaStorageKey, raw, areas, sequence, connections })
     return true
-  }, [areaStorageKey])
+  }, [areaStorageKey, areaState.raw, areaState.connections])
+  const saveClueConnection = (connection: ClueConnection) => {
+    if (!reportCaseKey || ![connection.from, connection.to].every(id => incident.markers.some(marker => marker.id === id))) return false
+    const next = updateClueConnection(areaState.connections, connection)
+    if (!next) {
+      setCandidateError('이 사건의 단서 연결 한도에 도달했습니다. 기존 연결을 수정하거나 해제해 주세요.')
+      return false
+    }
+    return saveAreas(candidates, areaState.sequence, next)
+  }
+  const removeClueConnection = (from: string, to: string) => {
+    saveAreas(candidates, areaState.sequence, areaState.connections.filter(link => !sameConnection(link, from, to)))
+  }
   const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(null)
   const [candidateOrder, setCandidateOrder] = useState<CandidateOrder>('mass')
   const [candidateMapView, setCandidateMapView] = useState(false)
@@ -483,11 +504,11 @@ function App() {
   const runPreview = async (model: PreviewModel, hours: 1 | 2, options: AbmOptions) => {
     if (previewRequest.current || pendingLocation || !caseInput.start || !readyCase(caseInput, analysisGrid)) return
     const blocked = analysisBlockReason(model, options, analysis.status, terrainData)
-    if (blocked) { setDistanceMessage(blocked); return }
+    if (blocked) { setPreviewError(blocked); return }
     let accessInput = null
     if (model === 'abm' && (options.applyAccess || options.behavior === 'rt')) {
       if (!terrain.document) {
-        setDistanceMessage('지형 자료를 연결한 뒤 다시 실행해 주세요.')
+        setPreviewError('지형 자료를 연결한 뒤 다시 실행해 주세요.')
         return
       }
       const { schema_version, revision, base_feature_count, features } = exportTerrain(terrain.document)
@@ -497,8 +518,7 @@ function App() {
     previewRequest.current = request
     timelineLoad.current++
     setPreviewRunning(model)
-    const label = model === 'ring' ? 'Ring 모델' : `ABM ${abmBehaviorLabels[options.behavior]}`
-    setDistanceMessage(`${label}을 계산하고 있습니다.`)
+    setPreviewError('')
     try {
       const response = await fetch(modelEndpoint(model), {
         method: 'POST',
@@ -525,7 +545,7 @@ function App() {
       setPointOpen(false)
       setPanel(previous => previous === 'modules' ? (window.matchMedia('(max-width: 760px)').matches ? null : 'results') : previous)
     } catch (error) {
-      if (!request.signal.aborted) setDistanceMessage(error instanceof Error && !(error instanceof SyntaxError) && !(error instanceof TypeError)
+      if (!request.signal.aborted) setPreviewError(error instanceof Error && !(error instanceof SyntaxError) && !(error instanceof TypeError)
         ? error.message : '모델에 연결하지 못했습니다. 개발 서버가 실행 중인지 확인해 주세요.')
     } finally {
       if (previewRequest.current === request) {
@@ -702,6 +722,7 @@ function App() {
     if (candidateStale) return null
     if (ring) return {
       label: 'Ring · 분석 격자 안에서의 확률',
+      atUtc: caseInput.lastSeenUtc,
       explanation: '구역에 포함된 셀의 확률을 합칩니다. 전체 모델에서 격자 밖의 확률은 제외된 값입니다.',
       probability: { kind: 'palette', indices: ring.indices, palette: ring.palette },
     }
@@ -709,10 +730,11 @@ function App() {
     if (!isAbmTimeline(displayTimeline) || !displayTimeline || !current) return null
     return {
       label: `${displayTimeline.label} · ${elapsed} 후${candidateAdjusted ? ' · 최종 보고 반영' : ''}`,
+      atUtc: new Date(displayTimeline.lastSeenMs + current.elapsed_seconds * 1000).toISOString(),
       explanation: candidateAdjusted ? '이 시점에 승인된 보고를 모두 반영한 결과입니다.' : '선택한 시점에 구역 안에 있는 경로의 비율을 표시합니다.',
       probability: { kind: 'sparse', cells: current.cells },
     }
-  }, [candidateStale, ring, displayTimeline, timelineStep, elapsed, candidateAdjusted])
+  }, [candidateStale, ring, displayTimeline, timelineStep, elapsed, candidateAdjusted, caseInput.lastSeenUtc])
   const areaProbabilities = useMemo(() => Object.fromEntries(candidates.map(area =>
     [area.id, candidateSource ? candidateMass(analysisGrid, area, candidateSource.probability) : null])), [candidates, candidateSource])
   const chooseReportPoint = useCallback((point: MapPoint) => {
@@ -1073,6 +1095,17 @@ function App() {
   const areaHeadline = candidates.length
     ? `${candidates.length}개 구역${candidateSource ? `, ${ring ? 'Ring' : `확인 후 ${elapsed}`} 기준` : ''}`
     : '지도에서 수색할 구역을 그리세요'
+  const openClue = (marker: IncidentMarker) => {
+    selectIncidentMarker(marker.id)
+    setMarkersVisible(true)
+    focusIncidentPoint(marker.point)
+  }
+  const openBrief = () => { setCaseTab('brief'); openPanel('modules') }
+  const evidence = {
+    grid: analysisGrid, markers: reportCaseKey ? incident.markers : [], connections: areaState.connections,
+    reports: searchRecords.records, appliedIds: new Set(candidateSource && candidateAdjusted ? reportsForStep.map(report => report.id) : []),
+    onClue: openClue, onReport: openIncidentReport,
+  }
   const incidentFlow = <IncidentPanel input={caseInput} markers={incident.markers} reports={searchRecords.records} selected={selectedMarker}
           draft={activeMarkerDraft} ready={incident.ready} pending={markerPending} visible={markersVisible}
           hasCase={Boolean(reportCaseKey)} unassignedCount={unassigned.markers.length}
@@ -1083,7 +1116,10 @@ function App() {
             if (marker.gps?.source) void persistMarker({ ...marker, gps: { ...marker.gps, review } }, 'edit')
           }}
           onGpsAdopt={adoptGps}
-          error={incident.error || (markerError?.caseKey === markerCaseKey ? markerError.message : '')}
+          clueConnections={selectedMarker && reportCaseKey && <ClueConnections key={selectedMarker.id} marker={selectedMarker}
+            markers={incident.markers} connections={areaState.connections} onClue={openClue}
+            onSave={saveClueConnection} onRemove={removeClueConnection} />}
+          error={incident.error || (markerError?.caseKey === markerCaseKey ? markerError.message : '') || candidateError}
           onAttach={() => { void attachUnassignedMarkers() }} onRetry={incident.refresh}
           onAdd={startMarker} onCancel={() => { setMarkerDraft(null); setMarkerError(null) }}
           onSave={fields => {
@@ -1094,7 +1130,7 @@ function App() {
           }}
           onEdit={marker => { setMarkerError(null); setMarkerDraft({ caseKey: marker.caseKey, point: marker.point, marker }) }}
           onDelete={marker => { void persistMarker(marker, 'delete') }}
-          onMarker={marker => { selectIncidentMarker(marker.id); setMarkersVisible(true); focusIncidentPoint(marker.point) }}
+          onMarker={openClue}
           onMap={marker => { openPanel(null); setMarkersVisible(true); focusIncidentPoint(marker.point) }}
           onStart={point => {
             if (caseInput.start?.every((value, i) => value === point[i])) inspectPoint()
@@ -1123,7 +1159,7 @@ function App() {
     ]]} bottom={[
       { key: 'settings', label: '설정', icon: Settings, active: panel === 'sources', onClick: () => togglePanel('sources') },
     ]} />
-    <main className={`map-area ${comparison ? 'compare-active' : ''} ${settings.base === 'satellite' ? 'satellite-mode' : ''}`}>
+    <main data-terrain-drawing={interaction === 'terrain-area' || undefined} className={`map-area ${comparison ? 'compare-active' : ''} ${settings.base === 'satellite' ? 'satellite-mode' : ''}`}>
       <div className="map-views">
         {comparison && baseline && pairedFrame && <div className="map-view-pane" key="baseline">
           <MapView settings={compareSettings} onReady={setBaselineMap} onStatus={dispatchBaselineStatus} onZoom={ignoreZoom}
@@ -1230,6 +1266,10 @@ function App() {
         onEdit={() => { setPointOpen(false); setCaseTab('info'); setPanel('modules') }} onPick={pickLocation} />}
       {panel === 'candidate' && !pointOpen && detailCandidate && <AreaDetail grid={analysisGrid} area={detailCandidate} source={candidateSource}
         effects={candidateEffects} effectId={effectId} onClose={() => setSelectedCandidateId(null)} onFocus={focusCandidate}
+        onBrief={openBrief} evidence={<Disclosure key={detailCandidate.id} label="수색 판단 근거" defaultOpen>
+          <AreaEvidence area={detailCandidate} evidence={evidence} source={candidateSource}
+            onChange={clueIds => saveAreas(candidates.map(area => area.id === detailCandidate.id ? { ...area, clueIds } : area), areaState.sequence)} />
+        </Disclosure>}
         onReport={openEffectRecord} onDelete={id => {
           if (saveAreas(candidates.filter(area => area.id !== id), areaState.sequence)) setSelectedCandidateId(null)
           setPanel('candidate')
@@ -1278,7 +1318,7 @@ function App() {
     {panel && <PanelShell eyebrow={panelEyebrows[panel]} title={panelTitles[panel]} summary={panel === 'modules' ? caseHeadline : panel === 'candidate' ? areaHeadline : panel === 'report' ? reportHeadline : panel === 'results' ? analysisHeadline : undefined}
       onCollapse={() => setPanel(null)} bodyClassName="detail-panel-body"
       tabs={panel === 'modules' ? <Tabs id="case" label="사건 화면" value={caseTab} onChange={setCaseTab}
-        tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }]} />
+        tabs={[{ value: 'info', label: '확인 정보' }, { value: 'flow', label: '사건 흐름' }, { value: 'brief', label: '상황 브리핑' }]} />
         : panel === 'results' ? <Tabs id="analysis" label="분석 화면" value={analysisTab} onChange={setAnalysisTab}
           tabs={[{ value: 'setup', label: '조건' }, { value: 'result', label: '결과' }, { value: 'compare', label: '비교' }]} />
         : panel === 'report' ? <Tabs id="report" label="현장 보고 화면" value={reportView} onChange={view => { setReportView(view); setReportMessage('') }}
@@ -1314,6 +1354,12 @@ function App() {
           onClue={marker => { selectIncidentMarker(marker.id); setMarkersVisible(true); focusIncidentPoint(marker.point) }} />
       </TabPanel>}
       {panel === 'modules' && caseTab === 'flow' && <TabPanel tabsId="case" value="flow">{incidentFlow}</TabPanel>}
+      {panel === 'modules' && caseTab === 'brief' && <TabPanel tabsId="case" value="brief">
+        <SituationBrief input={caseInput} areas={candidates} probabilities={areaProbabilities} source={candidateSource}
+          resultNotice={resultNotice} waiting={radioWaiting} evidence={evidence}
+          onStart={() => { inspectPoint(); if (caseInput.start) focusIncidentPoint(caseInput.start) }}
+          onArea={area => { openPanel('candidate'); setSelectedCandidateId(area.id); setCandidateVisible(true) }} />
+      </TabPanel>}
       {panel === 'measure' && <MeasurePanel measurements={measurements} selected={measurement} onSelect={setSelectedMeasure}
         onStart={() => startMeasure(false)} onNew={() => startMeasure(true)} onUndo={undoMeasure}
         onToggle={() => setMeasurements(previous => previous.map(item => item.id === measureId ? { ...item, visible: !item.visible } : item))}
@@ -1337,6 +1383,8 @@ function App() {
         onAudio={audio => { void transcribe(audio) }} onRetranscribe={lastAudio ? () => { void transcribe(lastAudio) } : undefined}
         onReviewer={setRadioReviewer} onReview={(item, decision, input) => { void reviewRadio(item, decision, input) }}
         onPickItem={id => startRadioPick(id)} onSelect={setSelectedReportId} onFocus={focusReport} /></TabPanel>}
+      {panel === 'results' && analysisTab !== 'compare' && previewError &&
+        <Callout title="모델을 계산하지 못했습니다" tone="danger" role="alert">{previewError}</Callout>}
       {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup">
         {timelineError && <Callout tone="danger" title="결과를 불러오지 못했습니다" role="alert" className="analysis-alert">{timelineError}</Callout>}
         <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onCase={() => { setCaseTab('info'); setPanel('modules') }}

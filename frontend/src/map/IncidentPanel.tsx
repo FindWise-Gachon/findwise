@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Marker, type Map } from 'maplibre-gl'
 import { localDateTime, parseLastSeenTime, type CaseInput } from './case'
 import { incidentEvents, markerLabels, orderedMarkers, type IncidentMarker, type MarkerDraft, type MarkerKind } from './incident'
@@ -91,7 +91,7 @@ function MarkerEditor({ draft, pending, onSave, onCancel }: {
   </form>
 }
 
-export function IncidentPanel({ input, markers, reports, selected, draft, ready, pending, error, visible, hasCase, unassignedCount, reportPointAvailable, alreadyAdopted, onGpsReview, onGpsAdopt,
+export function IncidentPanel({ input, markers, reports, selected, draft, ready, pending, error, visible, hasCase, unassignedCount, reportPointAvailable, alreadyAdopted, clueConnections, onGpsReview, onGpsAdopt,
   onAdd, onSave, onCancel, onEdit, onDelete, onMarker, onMap, onStart, onReport, onDraftReport, onAnalysis, onVisibility, onAttach, onRetry }: {
   input: CaseInput
   markers: readonly IncidentMarker[]
@@ -106,6 +106,7 @@ export function IncidentPanel({ input, markers, reports, selected, draft, ready,
   unassignedCount: number
   reportPointAvailable: boolean
   alreadyAdopted: boolean
+  clueConnections?: ReactNode
   onGpsReview: (marker: IncidentMarker, review: GpsReview) => void
   onGpsAdopt: (marker: IncidentMarker) => void
   onAttach: () => void
@@ -158,6 +159,7 @@ export function IncidentPanel({ input, markers, reports, selected, draft, ready,
       {selected.kind === 'gps' && <GpsEvidence key={`gps-${selected.id}`} marker={selected} pending={pending}
         canAdopt={reportPointAvailable} alreadyAdopted={alreadyAdopted}
         onReview={review => onGpsReview(selected, review)} onAdopt={() => onGpsAdopt(selected)} />}
+      {clueConnections}
       <DeleteAction key={`delete-${selected.id}`} label="마커 삭제" question="이 지도 마커를 삭제할까요?"
         pending={pending} onDelete={() => onDelete(selected)} />
     </article>}

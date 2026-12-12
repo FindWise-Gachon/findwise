@@ -41,4 +41,6 @@ test('restores saved area boundaries and discards duplicate IDs and invalid rect
   const saved = JSON.parse(JSON.stringify([area, area, { ...area, id: 2, lastRow: 3 },
     { ...area, id: 3, firstColumn: 3 }, null]))
   assert.deepEqual(readCandidateAreas(saved, grid), [area])
+  assert.deepEqual(readCandidateAreas([{ ...area, clueIds: ['a', '', null, 'a', 'b'] }], grid),
+    [{ ...area, clueIds: ['a', 'b'] }])
 })
