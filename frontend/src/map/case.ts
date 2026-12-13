@@ -1,6 +1,6 @@
 import { projectedToCell, toProjected, type GridSpec } from './grid.ts'
 import { isGpsAdoption, type GpsAdoption } from './gps.ts'
-export type CaseInput = { start: [number, number] | null; lastSeenUtc: string; gpsAdoptions?: GpsAdoption[] }
+export type CaseInput = { start: [number, number] | null; lastSeenUtc: string; gpsAdoptions?: GpsAdoption[]; recordKey?: string }
 
 export function validLocation(grid: GridSpec, start: [number, number]): boolean {
   return start.length === 2 && start.every(Number.isFinite) &&
@@ -21,8 +21,21 @@ export function readCase(value: unknown, grid: GridSpec): CaseInput {
     ? data.gpsAdoptions.filter(item => isGpsAdoption(item) && validLocation(grid, item.point) &&
       (!item.previous || validLocation(grid, item.previous.point)))
     : []
-  return { start: data.start, lastSeenUtc: data.lastSeenUtc, ...(gpsAdoptions.length ? { gpsAdoptions } : {}) }
+  const recordKey = typeof data.recordKey === 'string' && data.recordKey.length > 0 && data.recordKey.length <= 512
+    ? data.recordKey : undefined
+  return { start: data.start, lastSeenUtc: data.lastSeenUtc, ...(gpsAdoptions.length ? { gpsAdoptions } : {}),
+    ...(recordKey ? { recordKey } : {}) }
 }
+export function readSavedCases(value: unknown, grid: GridSpec): CaseInput[] {
+  if (!value || typeof value !== 'object' || !('savedCases' in value) || !Array.isArray(value.savedCases)) return []
+  const byKey = new Map<string, CaseInput>()
+  for (const entry of value.savedCases) {
+    const input = readCase(entry, grid)
+    if (input.recordKey) byKey.set(input.recordKey, input)
+  }
+  return [...byKey.values()]
+}
+
 export function localDateTime(utc: string): string {
   if (!utc) return ''
   const date = new Date(utc)

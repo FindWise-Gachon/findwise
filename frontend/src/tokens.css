@@ -1,0 +1,368 @@
+/*
+ * FindWise 디자인 토큰 (1단계: 정의만, 아직 화면에 적용하지 않음)
+ *
+ * 기준: docs/design-system.md 1장, Figma 파일 5TU6psYZWomvDWBKPdjzqZ 의
+ *       변수(FW Primitives · FW Color · FW Map · FW Dimension), 텍스트 스타일 FW/*,
+ *       그림자 스타일 FW/Elevation/* (2026-12-08에 읽은 값).
+ * 이름: Figma 변수의 WEB 코드 이름 그대로. 규칙은 var(--fw-<경로의 / 를 - 로>).
+ * 값은 App.css 에서 가져오지 않았다. Figma 값이 바뀌면 이 파일을 함께 고친다.
+ */
+
+/* ── FW Primitives ─────────────────────────────────────────────
+   컴포넌트에서 직접 쓰지 않는다. 아래 의미 토큰만 쓴다. */
+:root {
+  --fw-white: #ffffff;
+
+  --fw-gray-light-1: #ffffff;
+  --fw-gray-light-2: #f4f6f8;
+  --fw-gray-light-3: #eef1f4;
+  --fw-gray-light-4: #e4eaf0;
+  --fw-gray-light-5: #dfe5eb;
+  --fw-gray-light-6: #d5dce3;
+  --fw-gray-light-7: #c6cfd8;
+  --fw-gray-light-8: #a9b4bf;
+  --fw-gray-light-9: #8794a1;
+  --fw-gray-light-10: #6e7b87;
+  --fw-gray-light-11: #55636e;
+  --fw-gray-light-12: #25343c;
+
+  --fw-gray-dark-1: #121314;
+  --fw-gray-dark-2: #1a1c1f;
+  --fw-gray-dark-3: #222428;
+  --fw-gray-dark-4: #2a2d31;
+  --fw-gray-dark-5: #313439;
+  --fw-gray-dark-6: #3a3e43;
+  --fw-gray-dark-7: #484c52;
+  --fw-gray-dark-8: #5f6369;
+  --fw-gray-dark-9: #6f7277;
+  --fw-gray-dark-10: #7d8085;
+  --fw-gray-dark-11: #b3b6ba;
+  --fw-gray-dark-12: #ececed;
+
+  --fw-blue-light-1: #fafcfe;
+  --fw-blue-light-2: #f4f8fc;
+  --fw-blue-light-3: #eef3f9;
+  --fw-blue-light-4: #e2ebf5;
+  --fw-blue-light-5: #d3e1f0;
+  --fw-blue-light-6: #bbcfe6;
+  --fw-blue-light-7: #9bb8db;
+  --fw-blue-light-8: #5187c8;
+  --fw-blue-light-9: #3c73ac;
+  --fw-blue-light-10: #33639a;
+  --fw-blue-light-11: #2c5687;
+  --fw-blue-light-12: #182532;
+
+  --fw-blue-dark-1: #0e1420;
+  --fw-blue-dark-2: #121a29;
+  --fw-blue-dark-3: #14264a;
+  --fw-blue-dark-4: #172f5c;
+  --fw-blue-dark-5: #1c3a6e;
+  --fw-blue-dark-6: #244682;
+  --fw-blue-dark-7: #2f5699;
+  --fw-blue-dark-8: #3a66b5;
+  --fw-blue-dark-9: #2c67c5;
+  --fw-blue-dark-10: #4a7fd6;
+  --fw-blue-dark-11: #8fb1ea;
+  --fw-blue-dark-12: #d5e3f8;
+
+  --fw-red-light-3: #faeded;
+  --fw-red-light-7: #e6a9a9;
+  --fw-red-light-9: #cc5656;
+  --fw-red-light-11: #a93a3a;
+  --fw-red-dark-3: #3b1219;
+  --fw-red-dark-7: #8c333a;
+  --fw-red-dark-9: #e5484d;
+  --fw-red-dark-11: #ff9592;
+
+  --fw-amber-light-3: #fbf4e4;
+  --fw-amber-light-7: #e6c88a;
+  --fw-amber-light-9: #d5a13d;
+  --fw-amber-light-11: #8a6418;
+  --fw-amber-dark-3: #302008;
+  --fw-amber-dark-7: #824e00;
+  --fw-amber-dark-9: #ffc53d;
+  --fw-amber-dark-11: #ffca16;
+
+  --fw-green-light-3: #e8f3ee;
+  --fw-green-light-7: #9ccdb8;
+  --fw-green-light-9: #369a76;
+  --fw-green-light-11: #23704f;
+  --fw-green-dark-3: #132d21;
+  --fw-green-dark-7: #2f7c57;
+  --fw-green-dark-9: #30a46c;
+  --fw-green-dark-11: #3dd68c;
+
+  /* Figma에 WEB 코드 이름이 없는 변수. 이름은 문서의 규칙으로 만들었다. */
+  --fw-navy-1: #182532;
+  --fw-navy-2: #283a4a;
+  --fw-navy-fg-muted: #a9b6c3;
+  --fw-terrain-mist: #e7eadf;
+}
+
+/* ── FW Color · Light (기본) ─────────────────────────────────── */
+:root {
+  --fw-bg-app: var(--fw-gray-light-2);
+  --fw-bg-chrome: var(--fw-gray-light-1);
+  --fw-bg-panel: var(--fw-gray-light-2);
+  --fw-bg-subtle: var(--fw-gray-light-1);
+  --fw-bg-hover: var(--fw-gray-light-4);
+  --fw-bg-active: var(--fw-gray-light-5);
+  --fw-bg-overlay: var(--fw-gray-light-1);
+  --fw-bg-header: var(--fw-navy-1);
+
+  --fw-fg-default: var(--fw-gray-light-12);
+  --fw-fg-muted: var(--fw-gray-light-11);
+  --fw-fg-subtle: var(--fw-gray-light-9);
+  --fw-fg-on-primary: var(--fw-white);
+  --fw-fg-on-accent: var(--fw-white);
+  --fw-fg-on-header: var(--fw-white);
+  --fw-fg-on-header-muted: var(--fw-navy-fg-muted);
+
+  --fw-border-subtle: var(--fw-gray-light-5);
+  --fw-border-default: var(--fw-gray-light-7);
+  --fw-border-strong: var(--fw-gray-light-8);
+  --fw-border-on-header: var(--fw-navy-2);
+
+  --fw-action-primary: var(--fw-blue-light-9);
+  --fw-action-primary-hover: var(--fw-blue-light-10);
+
+  --fw-accent-solid: var(--fw-blue-light-9);
+  --fw-accent-solid-hover: var(--fw-blue-light-10);
+  --fw-accent-subtle: var(--fw-blue-light-4);
+  --fw-accent-border: var(--fw-blue-light-7);
+  --fw-accent-fg: var(--fw-blue-light-11);
+
+  --fw-focus-ring: var(--fw-blue-light-8);
+
+  --fw-status-info-bg: var(--fw-blue-light-3);
+  --fw-status-info-border: var(--fw-blue-light-7);
+  --fw-status-info-solid: var(--fw-blue-light-9);
+  --fw-status-info-fg: var(--fw-blue-light-11);
+  --fw-status-success-bg: var(--fw-green-light-3);
+  --fw-status-success-border: var(--fw-green-light-7);
+  --fw-status-success-solid: var(--fw-green-light-9);
+  --fw-status-success-fg: var(--fw-green-light-11);
+  --fw-status-warning-bg: var(--fw-amber-light-3);
+  --fw-status-warning-border: var(--fw-amber-light-7);
+  --fw-status-warning-solid: var(--fw-amber-light-9);
+  --fw-status-warning-fg: var(--fw-amber-light-11);
+  --fw-status-danger-bg: var(--fw-red-light-3);
+  --fw-status-danger-border: var(--fw-red-light-7);
+  --fw-status-danger-solid: var(--fw-red-light-9);
+  --fw-status-danger-fg: var(--fw-red-light-11);
+}
+
+/* ── FW Color · Dark ─────────────────────────────────────────────
+   아직 어디에서도 켜지 않는다. data-theme="dark" 를 단 요소 안에서만 바뀐다. */
+[data-theme='dark'] {
+  --fw-bg-app: var(--fw-gray-dark-1);
+  --fw-bg-chrome: var(--fw-gray-dark-2);
+  --fw-bg-panel: var(--fw-gray-dark-2);
+  --fw-bg-subtle: var(--fw-gray-dark-3);
+  --fw-bg-hover: var(--fw-gray-dark-4);
+  --fw-bg-active: var(--fw-gray-dark-5);
+  --fw-bg-overlay: var(--fw-gray-dark-2);
+  --fw-bg-header: var(--fw-gray-dark-2);
+
+  --fw-fg-default: var(--fw-gray-dark-12);
+  --fw-fg-muted: var(--fw-gray-dark-11);
+  --fw-fg-subtle: var(--fw-gray-dark-9);
+  --fw-fg-on-header: var(--fw-gray-dark-12);
+  --fw-fg-on-header-muted: var(--fw-gray-dark-11);
+
+  --fw-border-subtle: var(--fw-gray-dark-5);
+  --fw-border-default: var(--fw-gray-dark-7);
+  --fw-border-strong: var(--fw-gray-dark-8);
+  --fw-border-on-header: var(--fw-gray-dark-5);
+
+  --fw-action-primary: var(--fw-blue-dark-9);
+  --fw-action-primary-hover: var(--fw-blue-dark-10);
+
+  --fw-accent-solid: var(--fw-blue-dark-9);
+  --fw-accent-solid-hover: var(--fw-blue-dark-10);
+  --fw-accent-subtle: var(--fw-blue-dark-3);
+  --fw-accent-border: var(--fw-blue-dark-7);
+  --fw-accent-fg: var(--fw-blue-dark-11);
+
+  --fw-focus-ring: var(--fw-blue-dark-8);
+
+  --fw-status-info-bg: var(--fw-blue-dark-3);
+  --fw-status-info-border: var(--fw-blue-dark-7);
+  --fw-status-info-solid: var(--fw-blue-dark-9);
+  --fw-status-info-fg: var(--fw-blue-dark-11);
+  --fw-status-success-bg: var(--fw-green-dark-3);
+  --fw-status-success-border: var(--fw-green-dark-7);
+  --fw-status-success-solid: var(--fw-green-dark-9);
+  --fw-status-success-fg: var(--fw-green-dark-11);
+  --fw-status-warning-bg: var(--fw-amber-dark-3);
+  --fw-status-warning-border: var(--fw-amber-dark-7);
+  --fw-status-warning-solid: var(--fw-amber-dark-9);
+  --fw-status-warning-fg: var(--fw-amber-dark-11);
+  --fw-status-danger-bg: var(--fw-red-dark-3);
+  --fw-status-danger-border: var(--fw-red-dark-7);
+  --fw-status-danger-solid: var(--fw-red-dark-9);
+  --fw-status-danger-fg: var(--fw-red-dark-11);
+}
+
+/* ── FW Map · Topo (기본) ────────────────────────────────────────
+   Figma의 코드 이름을 그대로 따라 heat·object·compare 에는 map 이 붙지 않는다. */
+:root {
+  --fw-heat-0: #fcfdbf;
+  --fw-heat-1: #fe9f6d;
+  --fw-heat-2: #de4968;
+  --fw-heat-3: #8c2981;
+  --fw-heat-4: #3b0f70;
+
+  --fw-object-last-seen: #25343c;
+  --fw-object-area: #5187c8;
+  --fw-object-clue: #d5a13d;
+  --fw-object-report: #369a76;
+  --fw-object-blocked: #cc5656;
+  --fw-object-measure: #25343c;
+
+  --fw-compare-a: #3c73ac;
+  --fw-compare-b: #f76b15;
+
+  --fw-map-boundary: #25343c;
+  --fw-map-grid: #646464;
+  --fw-map-contour: #b9b4a1;
+  --fw-map-halo: #ffffff;
+}
+
+/* ── FW Map · Satellite ──────────────────────────────────────────
+   위성 지도일 때 App.tsx 가 지도 영역에 붙이는 기존 클래스에 맞췄다. */
+.satellite-mode {
+  --fw-heat-0: #3b0f70;
+  --fw-heat-1: #8c2981;
+  --fw-heat-2: #de4968;
+  --fw-heat-3: #fe9f6d;
+  --fw-heat-4: #fcfdbf;
+
+  --fw-object-last-seen: #ffffff;
+  --fw-object-area: #8fb1ea;
+  --fw-object-clue: #ffc53d;
+  --fw-object-report: #3dd68c;
+  --fw-object-blocked: #ff9592;
+  --fw-object-measure: #ffffff;
+
+  --fw-compare-a: #8fb1ea;
+  --fw-compare-b: #ff8b3e;
+
+  --fw-map-boundary: #ffffff;
+  --fw-map-grid: #e0e0e0;
+  --fw-map-contour: #f5ecd7;
+  --fw-map-halo: #111111;
+}
+
+/* ── FW Dimension ────────────────────────────────────────────── */
+:root {
+  --fw-space-2xs: 2px;
+  --fw-space-xs: 4px;
+  --fw-space-sm: 8px;
+  --fw-space-md: 12px;
+  --fw-space-lg: 16px;
+  --fw-space-xl: 20px;
+  --fw-space-2xl: 24px;
+  --fw-space-3xl: 32px;
+  --fw-space-4xl: 40px;
+
+  /* 체크박스 4, 컨트롤 6, 상자 8, 큰 판 12, 막대·스위치 full */
+  --fw-radius-xs: 4px;
+  --fw-radius-sm: 6px;
+  --fw-radius-md: 8px;
+  --fw-radius-lg: 12px;
+  --fw-radius-full: 999px;
+
+  --fw-layout-appbar-height: 56px;
+  --fw-layout-rail-width: 64px;
+  --fw-layout-panel-width: 380px;
+  --fw-layout-detail-width: 340px;
+  --fw-layout-control-height-sm: 32px;
+  --fw-layout-control-height-md: 40px;
+}
+
+/* ── 글꼴과 텍스트 스타일 (FW/*) ─────────────────────────────────
+   Figma에는 글자용 변수가 없고 텍스트 스타일만 있다. 아래 이름은 스타일 이름에서 만들었다.
+   Figma 스타일은 아직 Noto Sans KR · Bold 이고, 문서에 따라 Pretendard · SemiBold(600)로 적었다.
+   --fw-text-<스타일> 은 font 단축 속성 값이다. 자간은 단축 속성에 못 넣어 따로 둔다.
+     예) font: var(--fw-text-body); letter-spacing: var(--fw-text-body-tracking); */
+:root {
+  --fw-font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+
+  --fw-font-weight-regular: 400;
+  --fw-font-weight-medium: 500;
+  --fw-font-weight-semibold: 600;
+
+  /* FW/Figure: 상세 영역의 큰 확률 하나에만 */
+  --fw-text-figure-size: 36px;
+  --fw-text-figure-line: 44px;
+  --fw-text-figure-weight: var(--fw-font-weight-semibold);
+  --fw-text-figure-tracking: -0.02em;
+  --fw-text-figure: var(--fw-text-figure-weight) var(--fw-text-figure-size) / var(--fw-text-figure-line)
+    var(--fw-font-family);
+
+  /* FW/Display: 화면 제목 */
+  --fw-text-display-size: 20px;
+  --fw-text-display-line: 28px;
+  --fw-text-display-weight: var(--fw-font-weight-semibold);
+  --fw-text-display-tracking: -0.02em;
+  --fw-text-display: var(--fw-text-display-weight) var(--fw-text-display-size) / var(--fw-text-display-line)
+    var(--fw-font-family);
+
+  /* FW/Title: 패널 제목, 상세 제목 */
+  --fw-text-title-size: 16px;
+  --fw-text-title-line: 24px;
+  --fw-text-title-weight: var(--fw-font-weight-semibold);
+  --fw-text-title-tracking: -0.015em;
+  --fw-text-title: var(--fw-text-title-weight) var(--fw-text-title-size) / var(--fw-text-title-line)
+    var(--fw-font-family);
+
+  /* FW/Body: 본문 */
+  --fw-text-body-size: 14px;
+  --fw-text-body-line: 22px;
+  --fw-text-body-weight: var(--fw-font-weight-regular);
+  --fw-text-body-tracking: -0.01em;
+  --fw-text-body: var(--fw-text-body-weight) var(--fw-text-body-size) / var(--fw-text-body-line)
+    var(--fw-font-family);
+
+  /* FW/Body Strong: 목록 항목 제목, 강조 본문 */
+  --fw-text-body-strong-size: 14px;
+  --fw-text-body-strong-line: 22px;
+  --fw-text-body-strong-weight: var(--fw-font-weight-medium);
+  --fw-text-body-strong-tracking: -0.01em;
+  --fw-text-body-strong: var(--fw-text-body-strong-weight) var(--fw-text-body-strong-size) /
+    var(--fw-text-body-strong-line) var(--fw-font-family);
+
+  /* FW/Label: 버튼, 입력 라벨, 탭 */
+  --fw-text-label-size: 13px;
+  --fw-text-label-line: 20px;
+  --fw-text-label-weight: var(--fw-font-weight-medium);
+  --fw-text-label-tracking: -0.01em;
+  --fw-text-label: var(--fw-text-label-weight) var(--fw-text-label-size) / var(--fw-text-label-line)
+    var(--fw-font-family);
+
+  /* FW/Caption: 보조 설명, 메타 정보. 최소 크기 */
+  --fw-text-caption-size: 12px;
+  --fw-text-caption-line: 18px;
+  --fw-text-caption-weight: var(--fw-font-weight-regular);
+  --fw-text-caption-tracking: -0.005em;
+  --fw-text-caption: var(--fw-text-caption-weight) var(--fw-text-caption-size) / var(--fw-text-caption-line)
+    var(--fw-font-family);
+
+  /* FW/Overline: 섹션 라벨. 한글에 넓은 자간을 쓰지 않는다 */
+  --fw-text-overline-size: 12px;
+  --fw-text-overline-line: 18px;
+  --fw-text-overline-weight: var(--fw-font-weight-medium);
+  --fw-text-overline-tracking: -0.005em;
+  --fw-text-overline: var(--fw-text-overline-weight) var(--fw-text-overline-size) / var(--fw-text-overline-line)
+    var(--fw-font-family);
+}
+
+/* ── 그림자 (FW/Elevation/*) ─────────────────────────────────────
+   두 겹, 모두 아래로 떨어진다. 색은 Figma 스타일의 #0F141F. */
+:root {
+  --fw-elevation-float: 0 1px 2px rgb(15 20 31 / 5%), 0 4px 12px rgb(15 20 31 / 7%);
+  --fw-elevation-panel: 0 1px 3px rgb(15 20 31 / 4%), 0 6px 20px rgb(15 20 31 / 7%);
+  --fw-elevation-popover: 0 2px 4px rgb(15 20 31 / 5%), 0 10px 28px rgb(15 20 31 / 9%);
+}

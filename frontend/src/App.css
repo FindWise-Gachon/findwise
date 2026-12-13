@@ -269,8 +269,8 @@
 .candidate-selection>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
 .candidate-selection>div>.secondary-action{padding:5px 8px;font-size:12px}
 .candidate-map-return small{flex-basis:100%;color:#f6d5aa}
-.candidate-map-label{pointer-events:none;white-space:nowrap;background:#16374a;color:#e1f5ff;border:1px solid #8bd7ff;border-radius:4px;padding:2px 5px;font:600 11px/1.4 system-ui}
-.candidate-map-label.selected{background:#a6eaff;color:#123747;border-color:#fff;z-index:3}
+.candidate-map-label{pointer-events:none;white-space:nowrap;background:color-mix(in srgb,var(--fw-bg-panel) 94%,transparent);color:var(--fw-fg-default);border-radius:var(--fw-radius-full);padding:3px 8px;font:var(--fw-text-caption);font-variant-numeric:tabular-nums}
+.candidate-map-label.selected{font-weight:600;z-index:3}
 
 .search-record-form fieldset{display:grid;gap:10px;margin:0;padding:0;border:0;min-width:0}
 .search-record-form label,.report-text-field{display:grid;gap:5px}
@@ -353,3 +353,8 @@
 .gps-evidence{display:grid;gap:9px}
 .gps-evidence dl{font-variant-numeric:tabular-nums}
 .incident-timeline li[data-kind=adoption]{--incident-color:#a3e4ad}
+.probability-legend{display:grid;gap:4px}
+.probability-legend__bands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+.probability-legend__bands span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.probability-legend__bands i{width:10px;height:10px;border-radius:2px}
+.probability-legend small{color:var(--fw-fg-muted, #666);white-space:normal;line-height:1.4}

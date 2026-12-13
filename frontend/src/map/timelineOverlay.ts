@@ -1,11 +1,11 @@
 import type { GridSpec } from './grid.ts'
 import { isAbmTimeline, type Timeline } from './timeline.ts'
+import { bandOf, bandThresholds, probabilityBands } from './probabilityBands.ts'
 
 // These are display settings, not movement-model parameters or confidence bounds.
 const smoothingM = 150
 const rasterLimit = 768
 const cutoff = Math.exp(-4.5)
-const scaleCache = new WeakMap<Timeline, Map<string, number>>()
 
 export function timelineRasterSize(grid: GridSpec) {
   const factor = Math.max(1, grid.columns / rasterLimit, grid.rows / rasterLimit)
@@ -42,46 +42,24 @@ function densityField(grid: GridSpec, timeline: Timeline, step: number) {
   return field
 }
 
-export function timelineDensityMax(grid: GridSpec, timeline: Timeline) {
-  const key = `${grid.rows}:${grid.columns}:${grid.cellSizeM}`
-  const cached = scaleCache.get(timeline)?.get(key)
-  if (cached !== undefined) return cached
-  // Keep one scale for the whole run. The initial point mass must not hide later movement.
-  const steps = timeline.frames.flatMap((frame, step) => frame.elapsed_seconds > 0 ? [step] : [])
-  if (!steps.length) steps.push(0)
-  let maximum = 0
-  for (const step of steps) {
-    for (const value of densityField(grid, timeline, step)) maximum = Math.max(maximum, value)
-  }
-  const scale = maximum || 1
-  const scales = scaleCache.get(timeline) ?? new Map<string, number>()
-  scales.set(key, scale)
-  scaleCache.set(timeline, scales)
-  return scale
-}
-
-function probabilityColor(mass: number, maxMass: number, minAlpha: number) {
-  const intensity = Math.sqrt(Math.min(1, mass / maxMass))
-  return [138 + 117 * intensity, 84 + 137 * intensity, 208 - 61 * intensity, minAlpha + (210 - minAlpha) * intensity]
-}
-
-export function paintTimelineFrame(grid: GridSpec, timeline: Timeline, step: number, colorMax: number | undefined, pixels: Uint8ClampedArray) {
+export function paintTimelineFrame(grid: GridSpec, timeline: Timeline, step: number, pixels: Uint8ClampedArray) {
   pixels.fill(0)
   if (!isAbmTimeline(timeline)) {
-    for (const [index, mass] of timeline.frames[step].cells) pixels.set(probabilityColor(mass, colorMax ?? timeline.maxMass, 80), index * 4)
+    const cells = timeline.frames[step].cells
+    const thresholds = bandThresholds(cells.map(([, mass]) => mass))
+    if (!thresholds) return
+    for (const [index, mass] of cells) {
+      const band = bandOf(mass, thresholds)
+      if (band >= 0) pixels.set(probabilityBands[band].color, index * 4)
+    }
     return
   }
+  // 주변을 부드럽게 합친 표시용 밀도에서 누적 영역을 나눈다. 구역·보고 계산은 원본 셀을 쓴다.
   const field = densityField(grid, timeline, step)
-  const maximum = colorMax ?? timelineDensityMax(grid, timeline)
-  if (!Number.isFinite(maximum) || maximum <= 0) return
-  // Sum neighboring kernels and fade to zero; never redraw bright point cores.
-  // This raster is relative density only. Candidate/report calculations use the original cells.
+  const thresholds = bandThresholds(field)
+  if (!thresholds) return
   for (let index = 0; index < field.length; index++) {
-    if (field[index] <= 0) continue
-    const color = probabilityColor(field[index], maximum, 0)
-    // Preserve a readable diffuse tail over terrain while still fading continuously to zero.
-    const intensity = Math.sqrt(Math.min(1, field[index] / maximum))
-    color[3] = 225 * (1 - Math.exp(-4 * intensity))
-    pixels.set(color, index * 4)
+    const band = bandOf(field[index], thresholds)
+    if (band >= 0) pixels.set(probabilityBands[band].color, index * 4)
   }
 }

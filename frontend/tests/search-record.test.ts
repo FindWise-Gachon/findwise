@@ -32,3 +32,12 @@ test('rejects stored snapshots with duplicate or out-of-grid cells or incomplete
   assert.equal(reportCells([[2, 1]], 2), null)
   assert.equal(reportCells([[0, .5]], 2), null)
 })
+
+test('keeps legacy report storage accessible after a case correction', () => {
+  const start: [number, number] = [-119.59, 37.76]
+  const legacy = { start, lastSeenUtc: '2026-10-01T10:00:00Z' }
+  const recordKey = searchCaseKey('grid', legacy)
+  const corrected = { ...legacy, recordKey, lastSeenUtc: '2026-10-01T10:05:00Z' }
+  assert.equal(searchCaseKey('grid', corrected), recordKey)
+  assert.notEqual(searchCaseKey('grid', { ...corrected, recordKey: 'new-case' }), recordKey)
+})

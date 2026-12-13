@@ -4,7 +4,9 @@
 이 실험은 update_map.apply_event(수색 완료)와 top_zones(우선 수색 구역)를 그대로 사용한다.
 
 세 가지 지휘소를 비교한다 (같은 실종자 위치·같은 발견 난수를 쓰는 짝지은 비교).
-  - 미반영       : 무전을 받지 못해 지도가 그대로다. 다음 팀도 같은 우선 구역으로 보낸다.
+  - 미반영       : 무전(수색 결과 보고)을 받지 못한다. 지휘소가 직접 배정한 구역은 기억해 다음 팀을 다른 구역으로
+                   보내지만, 그 구역에서 찾았는지·어디까지 훑었는지·위치 오차는 모른다.
+                   (baseline_memory=False면 예전 비교군: 지도가 그대로라 다음 팀도 같은 우선 구역으로 보낸다.)
   - 단순 제외    : 보고를 받으면 수색한 영역을 지도에서 통째로 지운다 (수색하면 반드시 찾는다고 가정).
   - 확률 보정    : 현재 규칙. 수색한 영역에 (1 - POD)를 곱하고 다시 정규화한다 (놓쳤을 가능성을 남긴다).
 
@@ -56,6 +58,7 @@ class SimConfig:
     pod_scale: float = 1.0
     location_error_m: float = 0.0
     seed: int = 2026
+    baseline_memory: bool = True        # 미반영 비교군이 자기가 배정한 구역을 기억하는가 (False = 같은 곳 반복)
 
     def validate(self) -> None:
         if self.trials < 1 or self.steps < 1:
@@ -185,7 +188,7 @@ def run_sequential(cfg: SimConfig, grid: GridSpec, prior: np.ndarray) -> dict:
     cfg.validate()
     rng = np.random.default_rng(cfg.seed)
     flat_prior = prior.ravel() / prior.sum()
-    static_center = next_target(prior, grid, cfg.radius_m)  # 미반영: 지도가 그대로라 늘 같은 곳
+    static_center = next_target(prior, grid, cfg.radius_m)  # baseline_memory=False일 때만 쓴다(예전 비교군)
     found = {c: np.zeros(cfg.trials, dtype=int) for c in CONDITIONS}  # 0 = 못 찾음, k = k번째 팀이 발견
 
     for trial in range(cfg.trials):
@@ -196,12 +199,18 @@ def run_sequential(cfg: SimConfig, grid: GridSpec, prior: np.ndarray) -> dict:
             belief = prior
             state = new_state(prior) if cond == "update" else None
             for k in range(cfg.steps):
-                center = static_center if cond == "none" else next_target(belief, grid, cfg.radius_m)
+                if cond == "none" and not cfg.baseline_memory:
+                    center = static_center
+                else:
+                    center = next_target(belief, grid, cfg.radius_m)
                 if math.hypot(truth[0] - center[0], truth[1] - center[1]) <= cfg.radius_m and draws[k] < cfg.true_pod:
                     found[cond][trial] = k + 1
                     break
                 reported = (center[0] + jitter[k][0], center[1] + jitter[k][1])
-                if cond == "exclude":
+                if cond == "none":
+                    if cfg.baseline_memory:  # 배정한 구역(보고 위치가 아님)만 지운다. 결과 보고는 받지 못한다
+                        belief = exclude_circle(belief, grid, *center, cfg.radius_m)
+                elif cond == "exclude":
                     belief = exclude_circle(belief, grid, *reported, cfg.radius_m)
                 elif cond == "update":
                     state = apply_event(state, _searched_event(k, *reported, cfg.radius_m, cfg.confidence), grid)
@@ -284,7 +293,8 @@ def format_report(result: dict, header: str = "") -> str:
     if header:
         lines.append(header)
     lines.append(f"시행 {cfg['trials']}회 · 팀 {cfg['steps']}개 · 수색 반경 {cfg['radius_m']:g} m · 보고 강도 {cfg['confidence']}"
-                 f" (실제 발견 확률 {cfg['true_pod']:.2f}) · 위치 오차 σ {cfg['location_error_m']:g} m · 시드 {cfg['seed']}")
+                 f" (실제 발견 확률 {cfg['true_pod']:.2f}) · 위치 오차 σ {cfg['location_error_m']:g} m · 시드 {cfg['seed']}"
+                 f" · 미반영 비교군: {'배정한 구역 기억' if cfg.get('baseline_memory', True) else '같은 구역 반복(예전)'}")
     lines += ["", "[실험 1] 순차 수색: 단계별 누적 발견율"]
     lines.append("  " + " " * 22 + "".join(f"{k:>7}" for k in range(1, cfg["steps"] + 1)) + "   (95% 신뢰구간)")
     for c in CONDITIONS:
@@ -326,6 +336,8 @@ def main(argv: Optional[list[str]] = None) -> None:
     parser.add_argument("--pod-scale", type=float, default=SimConfig.pod_scale)
     parser.add_argument("--location-error", type=float, default=SimConfig.location_error_m, help="보고 위치 오차 σ(m)")
     parser.add_argument("--seed", type=int, default=SimConfig.seed)
+    parser.add_argument("--no-baseline-memory", action="store_true",
+                        help="예전 비교군으로 잰다(미반영이 같은 구역을 반복 수색). 기본은 배정한 구역을 기억")
     parser.add_argument("--prior-sigma", type=float, default=600.0, help="기본 사전 확률의 퍼짐(m)")
     parser.add_argument("--grid", help="격자 JSON (없으면 합성 6 km 격자)")
     parser.add_argument("--prior-npz", help="probability 배열이 든 NPZ (예: Ring 모델 결과). --grid와 같은 격자여야 함")
@@ -352,7 +364,8 @@ def main(argv: Optional[list[str]] = None) -> None:
     header_parts.insert(0, f"격자 {grid.grid_id or '(이름 없음)'} {grid.rows}×{grid.cols}, 셀 {grid.cell_m:g} m")
     cfg = SimConfig(trials=args.trials, steps=args.steps, radius_m=args.radius,
                     confidence=Confidence(args.confidence), pod_scale=args.pod_scale,
-                    location_error_m=args.location_error, seed=args.seed)
+                    location_error_m=args.location_error, seed=args.seed,
+                    baseline_memory=not args.no_baseline_memory)
     cfg.validate()
     if args.sweep:
         key, raw = args.sweep

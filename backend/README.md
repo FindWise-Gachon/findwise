@@ -15,6 +15,8 @@ python -m app.abm_reproduction.strategies.test_backtracking
 
 로컬 웹 ABM은 `app.abm_preview`에서 RW·RT·DT·SP·VE·BT 중 선택한 전략을 실행합니다. RT는 현재 지역의 등산로·도로·하천·물가를 격자로 변환해 사용하며, 전방에 선형 지형 셀이 없으면 RW 규칙으로 후보를 고릅니다. BT는 첫 30분간 RW로 만든 경로를 이후 되짚는 미리보기입니다. SP는 초기 이동 없이 마지막 확인 위치에 머뭅니다. 512개 경로(시드 2026)를 30분 간격으로 집계합니다. **지도 통행 조건 적용**은 현재 적용된 편집만 격자화하며 차단 셀과 막힌 모서리를 통과하지 않습니다. 미확인 셀 허용은 사용자가 선택합니다. VE와 35°·45° 실험용 경사 제한에는 `data/processed/yosemite-terrain.npz` 또는 `FINDWISE_DEM_NPZ`에 지정한 분석용 DEM이 필요합니다. 북한산은 `data/processed/bukhansan-terrain.npz` 또는 `FINDWISE_BUKHANSAN_DEM_NPZ`에 지정한 동일 격자의 분석용 DEM을 사용합니다. 표시용 고도·경사 PNG는 분석용 DEM을 대체하지 않습니다. 경사 제한이 켜지면 기준 초과 및 결측 셀은 이동에서 제외됩니다.
 
+`app/evaluation/convert_seorak_demo.py`는 모델 담당의 설악산 산출물(manifest·config·probability_map.npz)을 해시 검증한 뒤 `data/demo/seorak/…` 데모 형식으로 변환합니다.
+
 ## 지형 격자 생성
 
 1. 지도 지역 정보에서 격자 정의 JSON을 내보내 `data/processed/grid.json`으로 저장합니다.
@@ -66,6 +68,37 @@ LKP는 `--lkp-xy X Y`(격자와 같은 투영좌표, m)로도 지정할 수 있�
 - 바깥 5%의 밀도는 격자 크기와 무관합니다. LKP에서 25 km보다 먼 셀은 확률이 0입니다.
 - 웹에서 **Ring 모델 실행**을 누르면 로컬 Vite 서버가 `ring_preview.py`를 호출해 동일한 계산 함수의 결과를 지도에 전달합니다. 실행에는 `backend/.venv/bin/python`을 사용하며, 다른 환경은 Vite 실행 전에 `FINDWISE_PYTHON`에 Python 실행 파일의 절대 경로를 지정할 수 있습니다.
 - CLI가 저장한 NPZ는 분석용 파일입니다. 웹의 시간별 결과 가져오기는 기존 JSON 형식을 사용합니다.
+
+## Ring 기준선과 ABM 비교 평가
+
+요세미티 ABM 본실험 결과 묶음(`yosemite-final-24h_full.zip`)의 사건마다 Ring 모델을 실행하고, 두 모델을 같은 함수로 채점해 표와 그림을 만듭니다.
+
+```bash
+PYTHONPATH=backend python -m app.evaluation.compare_ring_abm \
+  --abm-zip ~/orca/yosemite-final-24h-handoff/yosemite-final-24h_full.zip \
+  --output data/evaluation/yosemite/ring-vs-abm \
+  --subject-type hiker_temperate_mountain --workers 8
+```
+
+- Ring의 입력은 사건별 격자와 IPP뿐입니다. 발견점은 채점에만 씁니다. 결과는 발견점에서 나온 값이므로 `data/evaluation/` 아래에 두고 커밋하지 않습니다.
+- Ring에는 시간 축이 없습니다. Ring 지도 한 장을 ABM의 모든 시점(0~24시간)과 비교합니다.
+- ABM 지도는 에이전트 500명의 위치 표본이라 10 m 셀에서는 거의 겹치지 않습니다. 순위 지표는 250 m(대표)와 100 m 구간으로 묶어 계산합니다.
+- 재계산한 ABM 지표를 묶음 안의 `metrics/frame_metrics.csv`와 대조하고, 다르면 종료 코드 1로 끝납니다.
+
+| 지표 | 정의 |
+| --- | --- |
+| `bin_*_recall_at_{A}km2` | 확률이 높은 구간부터 A km²를 수색했을 때 발견 구간이 포함되는 비율. 동점은 비율로 포함하고 확률 0인 구간은 수색하지 않음 (ABM 실험과 같은 규칙) |
+| `bin_*_recall_zl_at_{A}km2` | 위와 같되 확률 0인 구간을 마지막에 무작위 순서로 수색 |
+| `bin_*_area_to_find_km2` | 발견 구간까지 수색하는 면적의 기댓값 (0 구간은 마지막에 수색) |
+| `mass_within_{r}m` | 발견점 반경 r 안의 확률 합 |
+| `expected_distance_m` | 발견점까지의 확률 가중 평균 거리 |
+| `in_grid_mass` | Ring 확률 중 격자 안에 들어온 비율 (정규화 전) |
+
+Ring은 격자 전체에 확률이 있고 ABM은 약 500개 셀에만 있습니다. 0 구간을 수색하지 않는 규칙만 쓰면 넓은 면적에서 ABM이 불리하므로 두 규칙을 모두 기록합니다.
+
+집계는 세 집합으로 냅니다: `all`(발견점이 격자 밖이면 적중률 0), `found_in_grid`, `paper_compatible`.
+
+출력: `ring_case_metrics.csv`(사건당 1행), `abm_frame_metrics.csv`(사건 × 시점), `comparison_aggregate.csv`, `paired_comparison.csv`(사건별 Ring − ABM 차이, 우세 건수, Wilcoxon 부호순위 검정), `summary.md`, `run.json`, `figures/`(수색 면적별 발견 비율, 시간별 적중률, 시간별 거리 지표, 사건별 산점도, 예시 지도).
 
 ## 지형과 이동 조건
 
@@ -192,7 +225,7 @@ python -m unittest discover -s backend/tests -p "test_osm_grid.py" -v
 
 ## 현장 보고 반영 (`app/radio`)
 
-승인된 현장 이벤트를 확률 격자에 반영하는 모듈입니다. 로컬 웹에서는 `app.report_preview`로 사람이 승인한 수색 완료 보고를 현재 ABM 시점에만 반영합니다. 계산 함수는 상태를 저장하지 않으며, 웹이 승인 기록과 계산 결과를 브라우저에 함께 저장한 뒤 표시합니다. 진입 불가 보고와 구역 겹침 검토는 웹에서 기록으로 관리합니다. 보고 텍스트는 규칙 기반 추출(`app/radio/extract.py`)로 이벤트 초안을 만들 수 있으며, 결과는 항상 승인 대기 상태이고 화면 연결은 후속 범위입니다. 위치 표현은 `app/radio/locate.py`가 구역명 사전이나 "여기서 북쪽 200m" 같은 상대 위치에서 좌표 후보로 바꿉니다. `extract_report`에 사전과 기준 좌표를 넘기면 추출 결과의 위치에도 좌표를 채웁니다. 위치가 불분명한 상대 위치와 취소·정정 문장은 좌표를 확정하거나 이벤트를 만들지 않습니다 (아래 "위치 확정" 참고).
+승인된 현장 이벤트를 확률 격자에 반영하는 모듈입니다. 웹은 `/api/radio`(로컬 개발 서버와 Vercel 모두 `app.radio_preview`)로 무전을 해석(extract)하고, 사람이 승인한 보고를 현재 ABM 시점에만 반영(review)합니다. 계산 함수는 상태를 저장하지 않으며, 웹이 승인 기록과 계산 결과를 브라우저에 함께 저장한 뒤 표시합니다. 진입 불가 보고와 구역 겹침 검토는 웹에서 기록으로 관리합니다. 보고 텍스트는 규칙 기반 추출(`app/radio/extract.py`)로 이벤트 초안을 만들 수 있으며, 결과는 항상 승인 대기 상태이고 화면 연결은 후속 범위입니다. 위치 표현은 `app/radio/locate.py`가 구역명 사전이나 "여기서 북쪽 200m" 같은 상대 위치에서 좌표 후보로 바꿉니다. `extract_report`에 사전과 기준 좌표를 넘기면 추출 결과의 위치에도 좌표를 채웁니다. 위치가 불분명한 상대 위치와 취소·정정 문장은 좌표를 확정하거나 이벤트를 만들지 않습니다 (아래 "위치 확정" 참고).
 
 | 파일 | 역할 |
 | --- | --- |
@@ -202,6 +235,7 @@ python -m unittest discover -s backend/tests -p "test_osm_grid.py" -v
 | `app/radio/evaluate.py` | 무전 시험지(`data/samples/radio-test-set.json`)로 추출 정확도를 계산 (유형별 F1, 위치·강도 정확도) |
 | `app/radio/compare.py` | 규칙 vs 규칙+AI 보조 비교(정확도, AI 호출·오류·지연, 잘못 확정한 좌표). 시험지·사전·프롬프트의 SHA-256 기록 |
 | `app/radio/case_eval.py` | 사례 평가: 모델 결과에 보고를 순서대로 반영해 발견점 거리·반경 내 질량 계산. 입력 SHA-256 기록·검증 |
+| `app/radio/convert_abm_npz.py` | 모델 담당의 희소 확률(probability_map.npz)을 case_eval용 timeline(frames[].cells)으로 변환. 입력 SHA-256 검증(`--sha256 npz=… grid=…`) |
 | `app/radio/locate.py` | 위치 표현을 좌표로 변환 (구역명 사전 조회, "여기서 북쪽 200m" 같은 상대 위치 계산) |
 | `app/radio/simulate.py` | 무전 반영 전후 비교 실험 (합성 시나리오) |
 | `app/radio/review.py` | 지휘관 승인·수정 후 승인·거절 상태 전이 |
@@ -292,12 +326,13 @@ from app.radio.extract import extract_report
 result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=gazetteer, reference_xy=(x, y), grid=grid)
 ```
 
-- 사전은 JSON이며 항목마다 `name`, `aliases`(선택), 좌표(`x`, `y` 또는 `lon`, `lat`), `radius_m`(선택)을 적습니다. `lon`, `lat`는 격자 `crs`가 있을 때 변환합니다. 이름은 공백을 무시하고 비교하며, 겹치는 이름이나 격자 밖 좌표는 읽을 때 오류입니다. 우리말 서수(첫·두·세…열 번째)는 "1번째"처럼 숫자 형태로 통일해 비교하므로 "두 번째 갈림길"과 "2번째 갈림길"은 같은 지명입니다(Soniox가 숫자로 적는 경우 대응). "12번째" 안의 "2번째"처럼 더 큰 숫자의 일부는 지명으로 보지 않습니다.
+- 사전은 JSON이며 항목마다 `name`, `aliases`(선택), 좌표(`x`, `y` 또는 `lon`, `lat`), `radius_m`(선택)을 적습니다. `lon`, `lat`는 격자 `crs`가 있을 때 변환합니다. (변환에 rasterio가 필요해 Vercel 배포에서는 x, y를 씁니다) 이름은 공백을 무시하고 비교하며, 겹치는 이름이나 격자 밖 좌표는 읽을 때 오류입니다. 우리말 서수(첫·두·세…열 번째)는 "1번째"처럼 숫자 형태로 통일해 비교하므로 "두 번째 갈림길"과 "2번째 갈림길"은 같은 지명입니다(Soniox가 숫자로 적는 경우 대응). "12번째" 안의 "2번째"처럼 더 큰 숫자의 일부는 지명으로 보지 않습니다.
 - 한 문장에 지명이 둘 이상이면 추측하지 않고 경고만 돌려줍니다.
 - 상대 위치는 기준 좌표가 없으면 계산하지 않습니다. 기준을 말하지 않은 표현("북쪽 200m")은 보고 대원 위치로 가정한다는 경고를 붙입니다. 거리가 0 이하이거나 5 km를 넘으면 반영하지 않습니다. 숫자는 아라비아 숫자만 읽습니다. "100m", "100 m", "100미터"는 같은 거리로 읽지만 "백 미터"처럼 한글로 쓴 숫자는 읽지 못합니다. Soniox 변환 결과는 "200 m", "1.5 km"처럼 숫자와 단위 사이가 띄어져 나오는데 그대로 읽습니다. 소수점이 있는 거리도 한 문장으로 처리합니다. 다만 Soniox가 "이백 미터"를 "200 m"로 바꿔 적은 것을 녹음 1건에서 확인해, 변환을 거친 문장에서는 한글 숫자가 문제되지 않았습니다.
 - `extract_report`는 사전 지명 뒤에 "에서/부터/기준"이 붙은 상대 위치("두 번째 갈림길에서 북쪽 200m")를 그 지명의 좌표에서 계산합니다. 조사 없이 지명과 함께 나온 상대 위치("동쪽 계곡 근처 북쪽 200m")나 지명이 둘 이상인 경우는 기준이 불분명해 계산하지 않고 경고합니다. 이때 위치에는 지명만 남고 좌표·반경은 없으며, 승인해도 "위치 불명"으로 기록되고 지도는 바뀌지 않습니다.
 - `data/samples/radio-gazetteer-example.json`의 좌표는 임의 값이며 실제 지명의 위치가 아닙니다.
 - `data/samples/radio-gazetteer-bukhansan.json`은 북한산 개발용 지명 19곳(lon/lat, 격자 crs EPSG:5179 필요, 확인일 2026-12-05)입니다. 지도 핀을 기준으로 만든 시연용이며 공식 지명 좌표가 아닙니다. 사건이 정해지면 근처 지명을 추가합니다.
+- `data/samples/radio-gazetteer-seorak.json`은 설악산 시연용 지명 15곳(lon/lat와 변환한 x, y, 격자 `SEORAK-2023-0526-01`·EPSG:5179, 확인일 2026-12-12)입니다. 인터넷 지도 서비스의 대략 좌표이며 공식 측량값이 아닙니다. 별칭(오색, 소공원, 천불동, 양폭, 희운각 등)을 포함하고, 발견 장소인 작은형제바위골은 평가 정답과 겹쳐 넣지 않았습니다. lon/lat만 있는 사전은 서버에서 좌표 변환 라이브러리(rasterio)가 필요한데 Vercel 배포에는 없으므로, 배포에서 쓸 사전은 x, y를 함께 둡니다.
 - 명령줄: `PYTHONPATH=backend python -m app.radio.locate "여기서 북쪽 200m" --reference 270000 4182000`
 - "취소", "정정", "잘못 말씀" 같은 철회·정정 문장은 이벤트를 만들지 않습니다(보고 상태 "기록만"). 어느 이벤트를 어떻게 고치는지 알 수 없으므로 지휘관이 이전 이벤트를 거절한 뒤 다시 보고하게 합니다. 이미 승인된 이벤트는 되돌릴 수 없습니다.
 - "A가 아니라 B", "A는 아니고 B"는 A를 부정된 내용으로 보고 B만 읽습니다(예: "수색 완료가 아니고 아직 진행 중"은 이벤트 없음). "뿐만 아니라"는 추가이므로 부정으로 보지 않습니다. "낙석을 치워서 위험이 해소됐습니다"처럼 이미 해소된 위험은 기록만 합니다. "수색 완... 완료"처럼 끊긴 말은 이어 읽고 "음..." 같은 군말은 뺍니다(원문은 그대로 보관). 위치 없이 먼저 나온 "발견하지 못했습니다"는 뒤의 수색 완료 이벤트 메모("흔적 없음")로 붙입니다. 위치 없이 바로 이어진 진입 불가·위험 요소 문장("길이 끊겼습니다")은 앞 이벤트의 메모로 붙이고 새 이벤트를 만들지 않습니다. 이벤트는 문장마다 만들므로 한 문장에 두 유형이 함께 있으면 하나만 읽습니다.
@@ -314,13 +349,15 @@ result = extract_report("여기서 북쪽 200m 수색 완료", "r1", gazetteer=g
 
 시험지의 고유 지명 문항은 `--gazetteer`로 구역명 사전을 주면 위치 확정까지 포함해 잽니다(`--grid`, `--reference`도 받습니다). 사전 없이는 틀립니다. 예시 사전에는 시험지의 지명이 들어 있어 메커니즘 확인용이며, 정확도 평가에는 쓰지 마세요.
 
-시험지는 다섯 종류입니다: 개발용(`radio-test-set.json` 30문항, `radio-test-set-dev-ext.json` 30문항, `radio-test-set-dev-rules.json` 17문항, `radio-test-set-dev-stt.json` 14문항)과 최종용(`radio-test-set-final.json` 40문항). 개발용은 규칙·프롬프트를 고치며 자유롭게 쓰고, 최종용은 확정 뒤 한 번만 재며 고칠 때 문장을 보고 고치지 않습니다. 자세한 내용은 `data/samples/README.md`를 참고하세요.
+시험지는 다섯 종류입니다: 개발용(`radio-test-set.json` 30문항, `radio-test-set-dev-ext.json` 30문항, `radio-test-set-dev-rules.json` 17문항, `radio-test-set-dev-stt.json` 14문항)과 최종용(`radio-test-set-final.json` 60문항). 개발용은 규칙·프롬프트를 고치며 자유롭게 쓰고, 최종용은 확정 뒤 한 번만 재며 고칠 때 문장을 보고 고치지 않습니다. 자세한 내용은 `data/samples/README.md`를 참고하세요.
 
 규칙과 AI 보조를 함께 비교합니다(`OPENAI_API_KEY`가 있으면 AI도 잰다. 시험지 문장이 OpenAI로 전송된다).
 
 ```bash
 PYTHONPATH=backend python -m app.radio.compare data/samples/radio-test-set-dev-ext.json --gazetteer data/samples/radio-gazetteer-example.json
 ```
+
+모델 담당 산출물의 확률 지도는 먼저 `convert_abm_npz`로 변환합니다. 요세미티 3번 사건의 명령과 입력 해시는 `data/samples/README.md`에 있습니다. 발견점(find.json)은 정답이라 저장소에 포함하지 않습니다.
 
 사례 평가(`case_eval`): 모델 결과 위에 보고를 순서대로 반영해 발견점 거리를 잽니다. `--order random --runs N`은 무작위 순서 기준선입니다. 결과가 나빠져도 시나리오를 바꾸지 않고 그대로 기록합니다. `<해시>`는 입력 파일의 SHA-256(`sha256sum`)으로 바꿉니다.
 
@@ -356,7 +393,7 @@ PYTHONPATH=backend python -m app.radio.simulate --grid data/processed/grid.json 
 - `SONIOX_API_KEY`는 Vercel 환경 변수로만 설정합니다. 없으면 `/api/transcribe`는 503입니다.
 - 변환 응답에 오디오 SHA-256이 들어 있어 어떤 녹음에서 나온 글인지 대조할 수 있습니다.
 - AI 보조 해석은 규칙으로 읽지 못한 문장에만 쓰고, 결과는 항상 승인 대기입니다. `OPENAI_API_KEY`가 있으면 켜지고 없으면 꺼집니다. `FINDWISE_LLM_MODEL`로 모델을 바꾸고(기본 `gpt-4o-mini`) `FINDWISE_LLM=off`로 키가 있어도 끌 수 있습니다. 켜면 규칙이 못 읽은 문장이 OpenAI로 전송됩니다.
-- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`, `test_radio_ambiguity.py`, `test_radio_rules2.py`, `test_radio_rules3.py`, `test_radio_clue_existing.py`, `test_radio_locate_numbers.py`, `test_radio_compare.py`, `test_radio_gazetteer_bukhansan.py`, `test_radio_preview_ui.py`, `test_radio_case_eval.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
+- 테스트: `test_radio_preview.py`, `test_vercel_radio.py`, `test_radio_transcribe.py`, `test_vercel_transcribe.py`, `test_radio_llm_assist.py`, `test_radio_llm_client.py`, `test_radio_ambiguity.py`, `test_radio_rules2.py`, `test_radio_rules3.py`, `test_radio_clue_existing.py`, `test_radio_locate_numbers.py`, `test_radio_compare.py`, `test_radio_gazetteer_bukhansan.py`, `test_radio_gazetteer_seorak.py`, `test_radio_preview_ui.py`, `test_radio_case_eval.py`. `OPENAI_API_KEY`가 설정된 상태로 테스트하면 실제 호출이 일어날 수 있으니 해제하고 실행합니다.
 - 배포 설정: 함수가 `backend/`를 함께 쓰므로 Vercel 프로젝트의 Root Directory는 저장소 루트(비움), Framework Preset은 Other로 둡니다. 루트 `vercel.json`이 빌드 명령(`frontend/`), 출력 폴더, `backend/` 포함, 최대 실행 시간을 지정합니다. 함수 의존성은 루트 `requirements.txt`가 따르며 함수가 쓰는 `numpy`만 직접 적습니다. Vercel이 `-r backend/requirements.txt`를 읽지 못하고, 지도용 패키지(rasterio 등)는 함수 용량을 키우므로 넣지 않습니다. 개발·테스트용 전체 목록은 `backend/requirements.txt`입니다.
 - 프리뷰 배포에 Vercel Authentication(배포 보호)이 켜져 있으면 외부 요청이 로그인 화면(302)으로 이동합니다. 환경 변수를 바꾸면 새 배포가 필요합니다. 옛 배포의 Redeploy는 옛 커밋을 다시 빌드하므로 새 커밋을 푸시해 배포합니다.
 - `/api/radio extract` 응답은 이벤트마다 `missing`(`location`, `radius_m`)을 포함합니다. 위치를 못 구했거나 수색 완료인데 반경이 없을 때 채워지며, 화면은 이 값으로 입력 칸을 띄웁니다.

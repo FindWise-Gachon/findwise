@@ -2,15 +2,18 @@ import react from '@vitejs/plugin-react'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { defaultRegionId, findRegion } from './src/map/regions.ts'
 import { terrainAssets } from './terrainAssets.ts'
 import { modelAssets } from './modelAssets.ts'
+import { radioPreview } from './radioPreview.ts'
 import { gridManifest, projectedToCell, toProjected } from './src/map/grid.ts'
 import { isAbmBehavior } from './src/map/abmBehavior.ts'
 
 const runPython = promisify(execFile)
 const backendPath = fileURLToPath(new URL('../backend/', import.meta.url))
+const devPython = process.env.FINDWISE_PYTHON || fileURLToPath(new URL(
+  process.platform === 'win32' ? '../backend/.venv/Scripts/python.exe' : '../backend/.venv/bin/python', import.meta.url))
 
 function isCoordinatePair(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)
@@ -45,7 +48,7 @@ function modelPreview(): Plugin {
           if (!controller.signal.aborted) send(503, { error: '분석 자료를 확인하지 못했습니다. 백엔드 Python 환경을 확인해 주세요.' })
         }
       })
-      for (const model of ['ring', 'abm', 'report'] as const) {
+      for (const model of ['ring', 'abm'] as const) {
         server.middlewares.use(server.config.base + 'api/' + model, async (request, response) => {
           const send = (status: number, body: string) => {
             response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
@@ -61,7 +64,7 @@ function modelPreview(): Plugin {
           if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}` &&
               request.headers.origin !== `https://${request.headers.host}`) return reject(403, '같은 사이트에서 요청해 주세요.')
           const length = Number(request.headers['content-length'])
-          if (!Number.isSafeInteger(length) || length < 1 || length > (model === 'abm' ? 8 * 1024 * 1024 : model === 'report' ? 64 * 1024 : 512) ||
+          if (!Number.isSafeInteger(length) || length < 1 || length > (model === 'abm' ? 8 * 1024 * 1024 : 8 * 1024) ||
               request.headers['content-type'] !== 'application/json') return reject(400, '모델 입력 형식을 확인해 주세요.')
 
           let point: unknown
@@ -76,9 +79,12 @@ function modelPreview(): Plugin {
           let args: string[]
           let stdin: string | undefined
           if (model === 'ring') {
-            if (!isCoordinatePair(point) || !projectedToCell(analysisGrid, ...point)) return reject(400, '분석 범위 안에서 위치를 선택해 주세요.')
-            args = point.map(String)
-          } else if (model === 'abm') {
+            // 배포 함수(api/ring.py)와 같은 본문 {grid, point}. 격자는 서버의 지역 정의를 쓰고 화면이 보낸 ID만 대조한다.
+            const { grid: sentGrid, point: xy } = (point ?? {}) as { grid?: { grid_id?: unknown }; point?: unknown }
+            if (sentGrid?.grid_id !== analysisGrid.id) return reject(400, '작업 지역의 격자를 확인해 주세요.')
+            if (!isCoordinatePair(xy) || !projectedToCell(analysisGrid, ...xy)) return reject(400, '분석 범위 안에서 위치를 선택해 주세요.')
+            args = xy.map(String)
+          } else {
             if (!region.liveAbm) return reject(400, '20km 영역에서는 사전 계산된 ABM 결과를 불러와 주세요. 단일 전략 실행은 기존 범위에서 지원합니다.')
             if (!point || typeof point !== 'object') return reject(400, 'ABM 입력 형식을 확인해 주세요.')
             const { lkp, last_seen_utc, hours, terrain, allow_unknown, behavior, slope_limit,
@@ -105,9 +111,6 @@ function modelPreview(): Plugin {
             }
             args = []
             stdin = JSON.stringify({ point: projected, lkp, last_seen_utc, hours, terrain, apply_access, allow_unknown, behavior, slope_limit })
-          } else {
-            args = []
-            stdin = JSON.stringify(point)
           }
 
           const controller = new AbortController()
@@ -134,4 +137,9 @@ function modelPreview(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), terrainAssets(), modelAssets(), modelPreview()] })
+// 무전 키는 셸 환경 변수 또는 frontend/.env.local(커밋하지 않음)에서 읽는다. 브라우저 번들에는 넣지 않는다.
+export default defineConfig(({ mode }) => {
+  const keys = Object.fromEntries(Object.entries(loadEnv(mode, process.cwd(), ['SONIOX_', 'OPENAI_']))
+    .filter(([, value]) => value))
+  return { plugins: [react(), terrainAssets(), modelAssets(), modelPreview(), radioPreview(devPython, keys)] }
+})

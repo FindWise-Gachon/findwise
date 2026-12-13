@@ -1,0 +1,24 @@
+/* ② 분석 › 조건 (Figma 157:6323) */
+.analysis-setup { display: grid; gap: 24px; align-content: start; }
+.analysis-setup__start { justify-self: start; }
+.analysis-setup__form { display: grid; gap: 16px; }
+.analysis-setup__form fieldset { display: grid; gap: 24px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.analysis-setup__group { display: grid; gap: 20px; }
+.analysis-setup__group--tight { gap: 12px; }
+.analysis-setup__field { display: grid; gap: 8px; }
+.analysis-setup__label { margin: 0; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.analysis-setup__note { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.analysis-setup__tools { display: grid; gap: 12px; justify-items: start; }
+.analysis-setup__tools p { margin: 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+
+.analysis-data { display: grid; gap: 4px; }
+.analysis-data__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.analysis-data__row h3 { margin: 0; font: var(--fw-text-label); color: var(--fw-fg-default); }
+.analysis-data__state { font: var(--fw-text-body); color: var(--fw-fg-muted); }
+.analysis-data__state.is-ready { color: var(--fw-status-success-fg); }
+.analysis-data dl { margin: 0; display: grid; }
+.analysis-data dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--fw-border-subtle); }
+.analysis-data dt, .analysis-data dd { margin: 0; font: var(--fw-text-body); }
+.analysis-data dt { color: var(--fw-fg-muted); }
+.analysis-data p { margin: 8px 0 0; font: var(--fw-text-caption); color: var(--fw-fg-muted); }
+.analysis-data .fw-button { margin-top: 12px; }

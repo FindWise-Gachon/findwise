@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Marker, type Map } from 'maplibre-gl'
 import { localDateTime, parseLastSeenTime, type CaseInput } from './case'
 import { incidentEvents, markerLabels, orderedMarkers, type IncidentMarker, type MarkerDraft, type MarkerKind } from './incident'
@@ -7,6 +7,7 @@ import type { SearchRecord } from './searchRecord'
 import { GpsEvidence } from './GpsEvidence'
 import type { GpsReview } from './gps'
 import { DeleteAction } from './DeleteAction'
+import { formatClockInput } from './clockInput'
 
 const markerSymbols = { report: '!', cctv: 'C', gps: 'GPS', search: 'S' }
 const formatDay = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', year: 'numeric' })
@@ -33,7 +34,7 @@ function MarkerEditor({ draft, pending, onSave, onCancel }: {
     event.preventDefault()
     const atUtc = parseLastSeenTime(date, time)
     if (!atUtc) {
-      setError('현장 날짜와 시각을 확인해 주세요. 시각은 1430 또는 14:30처럼 입력하세요.')
+      setError('현장 날짜와 시각을 확인해 주세요. 시각은 14:30처럼 24시간제로 입력하세요.')
       return
     }
     if (Date.parse(atUtc) > Date.now()) {
@@ -61,7 +62,7 @@ function MarkerEditor({ draft, pending, onSave, onCancel }: {
       </select>
       <div className="confirm-time">
         <label>현장 날짜<input inputMode="numeric" value={date} onChange={event => setDate(event.target.value)} /></label>
-        <label>현장 시각<input inputMode="numeric" placeholder="1430" value={time} onChange={event => setTime(event.target.value)} /></label>
+        <label>현장 시각<input inputMode="numeric" placeholder="14:30" maxLength={5} value={time} onChange={event => setTime(formatClockInput(event.target.value, time))} /></label>
       </div>
       <div className="incident-time-help">
         <p className="field-help">24시간제 · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
@@ -90,7 +91,7 @@ function MarkerEditor({ draft, pending, onSave, onCancel }: {
   </form>
 }
 
-export function IncidentPanel({ input, markers, reports, selected, draft, ready, pending, error, visible, hasCase, unassignedCount, reportPointAvailable, alreadyAdopted, onGpsReview, onGpsAdopt,
+export function IncidentPanel({ input, markers, reports, selected, draft, ready, pending, error, visible, hasCase, unassignedCount, reportPointAvailable, alreadyAdopted, clueConnections, onGpsReview, onGpsAdopt,
   onAdd, onSave, onCancel, onEdit, onDelete, onMarker, onMap, onStart, onReport, onDraftReport, onAnalysis, onVisibility, onAttach, onRetry }: {
   input: CaseInput
   markers: readonly IncidentMarker[]
@@ -105,6 +106,7 @@ export function IncidentPanel({ input, markers, reports, selected, draft, ready,
   unassignedCount: number
   reportPointAvailable: boolean
   alreadyAdopted: boolean
+  clueConnections?: ReactNode
   onGpsReview: (marker: IncidentMarker, review: GpsReview) => void
   onGpsAdopt: (marker: IncidentMarker) => void
   onAttach: () => void
@@ -157,6 +159,7 @@ export function IncidentPanel({ input, markers, reports, selected, draft, ready,
       {selected.kind === 'gps' && <GpsEvidence key={`gps-${selected.id}`} marker={selected} pending={pending}
         canAdopt={reportPointAvailable} alreadyAdopted={alreadyAdopted}
         onReview={review => onGpsReview(selected, review)} onAdopt={() => onGpsAdopt(selected)} />}
+      {clueConnections}
       <DeleteAction key={`delete-${selected.id}`} label="마커 삭제" question="이 지도 마커를 삭제할까요?"
         pending={pending} onDelete={() => onDelete(selected)} />
     </article>}

@@ -29,6 +29,18 @@ export const regions: Record<string, Region> = {
       origin: [261800.1259530966, 4190681.3991349335], cellSizeM: 10, rows: 2000, columns: 2000,
     }),
   },
+  'yosemite-radio-20km': {
+    id: 'yosemite-radio-20km', name: '요세미티 무전 사건 · 20km', shortName: '요세미티 무전 사건', placeName: 'Yosemite',
+    location: '미국 · 캘리포니아', placeContext: 'California', center: [-119.8768, 37.9852], zoom: 12,
+    terrainAsset: 'yosemite-radio-20km.geojson', terrain: pendingTerrain, terrainImages: null,
+    demFile: 'yosemite-radio-20km-terrain.npz', demEnv: 'FINDWISE_YOSEMITE_RADIO_20KM_DEM_NPZ', liveAbm: false,
+    modelDemo: { asset: 'yosemite-radio-abm-36h-30m-v1.json', directory: 'yosemite/YOSAR-2000-20003861/abm-radio-36h-30m-v1' },
+    grid: validateGrid({
+      id: 'YOSAR-2000-20003861', crs: 'EPSG:32611',
+      projection: '+proj=utm +zone=11 +datum=WGS84 +units=m +no_defs +type=crs',
+      origin: [237344.15131611878, 4218078.723423637], cellSizeM: 10, rows: 2000, columns: 2000,
+    }),
+  },
   'bukhansan-20km': {
     id: 'bukhansan-20km', name: '북한산 · 20km', shortName: '북한산', placeName: 'Bukhansan',
     location: '한국 · 서울·경기', placeContext: 'South Korea', center: [126.985, 37.658], zoom: 11,
@@ -38,6 +50,18 @@ export const regions: Record<string, Region> = {
       id: 'bukhansan-20km-10m-v1', crs: 'EPSG:5179',
       projection: '+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
       origin: [944870, 1973250], cellSizeM: 10, rows: 2000, columns: 2000,
+    }),
+  },
+  'seorak-20km': {
+    id: 'seorak-20km', name: '설악산 · 20km', shortName: '설악산', placeName: 'Seoraksan',
+    location: '한국 · 강원', placeContext: 'South Korea', center: [128.4893, 38.14655], zoom: 12,
+    terrainAsset: 'seorak-20km.geojson', terrain: pendingTerrain, terrainImages: null,
+    demFile: 'seorak-20km-terrain.npz', demEnv: 'FINDWISE_SEORAK_20KM_DEM_NPZ', liveAbm: false,
+    modelDemo: { asset: 'seorak-abm-24h-15m-v1.json', directory: 'seorak/SEORAK-2023-0526-01/abm-seorak-24h-15m-v1' },
+    grid: validateGrid({
+      id: 'SEORAK-2023-0526-01', crs: 'EPSG:5179',
+      projection: '+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 +ellps=GRS80 +units=m +no_defs +type=crs',
+      origin: [1076685.7936216195, 2026722.5129916077], cellSizeM: 10, rows: 2000, columns: 2000,
     }),
   },
   'yosemite-valley': {
