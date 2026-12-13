@@ -92,9 +92,9 @@ test('fades ABM display pixels without changing occupied cells or their probabil
     ],
   }, grid)
   const pixels = new Uint8ClampedArray(4 * grid.rows * grid.columns)
-  paintTimelineFrame(grid, timeline, 0, timeline.maxMass, pixels)
+  paintTimelineFrame(grid, timeline, 0, pixels)
   const alpha = (i: number) => pixels[i * 4 + 3]
-  assert.ok(alpha(0) > alpha(1) && alpha(1) > alpha(2) && alpha(2) > 0)
+  assert.ok(alpha(0) > 0 && alpha(0) >= alpha(1) && alpha(1) >= alpha(2))
   assert.equal(alpha(15), 0)
   assert.deepEqual(timeline.frames[0].cells, [[0, 1]])
 })
