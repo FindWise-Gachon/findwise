@@ -65,7 +65,7 @@ test('initial unit mass does not hide later frames, and display glow never chang
   const raster = timelineRasterSize(region.grid)
   assert.ok(raster.rows <= 768 && raster.columns <= 768)
   const pixels = new Uint8ClampedArray(raster.rows * raster.columns * 4)
-  paintTimelineFrame(region.grid, timeline, 0, undefined, pixels)
+  paintTimelineFrame(region.grid, timeline, 0, pixels)
   assert.ok(pixels.some((value, index) => index % 4 === 3 && value > 0))
   assert.equal(JSON.stringify(timeline.frames), before)
 })

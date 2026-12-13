@@ -25,8 +25,7 @@ import { analysisGrid, defaults, readSettings, region } from './map/config'
 import { regionCaseStorageKey, regions } from './map/regions'
 import { boundary, gridManifest, gridMinZoom, projectedRectangle, projectedToCell, toLngLat, toProjected, type Cell } from './map/grid'
 import { abmFrameMetrics, abmTimelineBounds, isAbmTimeline, demoTimeline, formatElapsed, readTimeline, type Timeline } from './map/timeline'
-import { timelineDensityMax } from './map/timelineOverlay'
-import { ringGradient } from './map/ringOverlay'
+import { ProbabilityLegend } from './map/ProbabilityLegend'
 import { readRingResult, type RingResult } from './map/ring'
 import { ReportArea, ReportPanel, reportFormId, type RadioDraft, type ReportView, type ReviewInput } from './map/ReportPanel'
 import { changesProbability, missingFields, placedLocation, radioClient, radioEdits, readExtract, readRadioEvent, transcribeAudio, type RadioDecision, type RadioItem } from './map/radio'
@@ -1017,9 +1016,6 @@ function App() {
     return compareAbmRuns(baseline, timeline)
   }, [baseline, timeline])
   const comparison = compareOpen && typeof comparisonCandidate !== 'string' ? comparisonCandidate : null
-  const comparisonHeatmapMax = useMemo(() => comparison && baseline && timeline
-    ? Math.max(timelineDensityMax(analysisGrid, baseline), timelineDensityMax(analysisGrid, timeline)) : undefined,
-  [comparison, baseline, timeline])
   const compareStep = comparison ? Math.min(compareIndex, comparison.pairs.length - 1) : 0
   const pairedFrame = comparison?.pairs[compareStep]
   const compareSettings = useMemo(() => ({ ...settings, heatmap: true }), [settings])
@@ -1164,13 +1160,13 @@ function App() {
         {comparison && baseline && pairedFrame && <div className="map-view-pane" key="baseline">
           <MapView settings={compareSettings} onReady={setBaselineMap} onStatus={dispatchBaselineStatus} onZoom={ignoreZoom}
             label="기준 A 지도" distanceRun={null} ring={null} timeline={baseline} timelineStep={pairedFrame.baselineStep}
-            colorMax={comparisonHeatmapMax} casePoint={baseline.start} pointPending={false} />
+            casePoint={baseline.start} pointPending={false} />
           <ComparisonCaption side="기준 A" timeline={baseline} failed={baselineStatus === 'data-error' || baselineStatus === 'startup-error'} />
         </div>}
         <div className="map-view-pane" key="current">
           <MapView key={reload} settings={comparison ? compareSettings : settings} onReady={onReady} onStatus={dispatchStatus} onZoom={setZoom}
             label={comparison ? '현재 B 지도' : undefined} distanceRun={distanceRun} ring={ring} timeline={comparison ? timeline : displayTimeline}
-            timelineStep={pairedFrame?.currentStep ?? timelineStep} colorMax={comparisonHeatmapMax}
+            timelineStep={pairedFrame?.currentStep ?? timelineStep}
             onMapPoint={mapPoint}
             casePoint={comparison && timeline ? timeline.start : pendingLocation ?? caseInput.start} pointPending={!comparison && Boolean(pendingLocation)}
             onPointInfo={comparison || interaction === 'terrain-area' ? undefined : inspectPoint} />
@@ -1286,9 +1282,7 @@ function App() {
           !panel && !interaction && !pointOpen && !terrainOpen && !comparison && <button onClick={() => openPanel('results')}>결과 보기</button>}
       </div>}
       {failed && <div className="error-banner" role="alert"><Info size={17} /><span>{errorMessages[status]}</span><button onClick={() => { dispatchStatus('retry'); setZoom(region.zoom); setReload(n => n + 1) }}>다시 시도</button></div>}
-      <section className="legend"><button className="legend-title" aria-expanded={legendOpen} aria-controls="legend-content" onClick={() => setLegendOpen(!legendOpen)}><SlidersHorizontal size={15} />지도 범례{legendOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button><div id="legend-content" className="legend-content" hidden={!legendOpen} inert={!legendOpen}>{settings.contours && <span><i className="line-sample" />등고선 · {interval}m</span>}{settings.hillshade && <span><i className="shade-sample" />음영기복</span>}{settings.area && <span><i className="area-sample" />분석 범위 · {areaSize}</span>}{settings.grid && <span><i className="grid-sample" />{cellSize} 격자 {zoom < gridMinZoom ? '· 확대 시 표시' : ''}</span>}{distanceRun && settings.heatmap && <div className="distance-legend"><b>거리 기준 순위</b>{distanceBands.map(({ color, label }) => <span key={label}><i style={{ backgroundColor: `rgb(${color.slice(0, 3).join(' ')})` }} />{label}</span>)}</div>}{ring && settings.heatmap && <div className="time-scale"><b>Ring · 상대 확률</b><i style={{ background: ringGradient }} /><span>낮음 → 높음 · 표시 보간</span></div>}{timeline && settings.heatmap && <div className="time-scale"><b>{isAbmTimeline(timeline) ? '위치 분포 · 시점 공통' : '셀 확률 · 시점 공통'}</b><i />{isAbmTimeline(timeline)
-        ? <><span>낮음 → 높음 · 상대 밀도</span><small>주변을 부드럽게 표현한 표시용 분포 · 구역 확률은 원본 셀로 계산</small></>
-        : <span>0% – {((displayTimeline?.maxMass ?? timeline.maxMass) * 100).toPrecision(3)}%</span>}</div>}{caseInput.start && <span><i className="last-seen-sample" />마지막 확인 위치</span>}{candidateVisible && candidates.length > 0 && <span><i className="candidate-sample" />후보 구역</span>}{reportRecordsVisible && searchRecords.records.length > 0 && <><span><i className="report-sample" />수색 완료 구역</span><span><i className="report-sample report-sample--blocked" />진입 불가 구역</span></>}{!settings.contours && !settings.hillshade && !settings.area && !settings.grid && !(hasResult && settings.heatmap) && !settings.trail && !settings.road && !settings.river && !settings.water && !settings.access && <span>배경지도만 표시 중</span>}{settings.trail && <span><i className="trail-sample" />등산로</span>}{settings.road && <span><i className="road-sample" />도로</span>}{settings.river && <span><i className="river-sample" />하천</span>}{settings.water && <span><i className="water-sample" />호수·수역</span>}{settings.access && <span>사선 · 통행 불가 / 점선 · 확인 필요</span>}<small>표시 레이어 · 통행 조건은 지형 편집에서 변경</small></div></section>
+      <section className="legend"><button className="legend-title" aria-expanded={legendOpen} aria-controls="legend-content" onClick={() => setLegendOpen(!legendOpen)}><SlidersHorizontal size={15} />지도 범례{legendOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button><div id="legend-content" className="legend-content" hidden={!legendOpen} inert={!legendOpen}>{settings.contours && <span><i className="line-sample" />등고선 · {interval}m</span>}{settings.hillshade && <span><i className="shade-sample" />음영기복</span>}{settings.area && <span><i className="area-sample" />분석 범위 · {areaSize}</span>}{settings.grid && <span><i className="grid-sample" />{cellSize} 격자 {zoom < gridMinZoom ? '· 확대 시 표시' : ''}</span>}{distanceRun && settings.heatmap && <div className="distance-legend"><b>거리 기준 순위</b>{distanceBands.map(({ color, label }) => <span key={label}><i style={{ backgroundColor: `rgb(${color.slice(0, 3).join(' ')})` }} />{label}</span>)}</div>}{(ring || timeline) && settings.heatmap && <ProbabilityLegend model={ring && !timeline ? 'Ring' : timeline && isAbmTimeline(timeline) ? 'ABM' : '셀 확률'} />}{caseInput.start && <span><i className="last-seen-sample" />마지막 확인 위치</span>}{candidateVisible && candidates.length > 0 && <span><i className="candidate-sample" />후보 구역</span>}{reportRecordsVisible && searchRecords.records.length > 0 && <><span><i className="report-sample" />수색 완료 구역</span><span><i className="report-sample report-sample--blocked" />진입 불가 구역</span></>}{!settings.contours && !settings.hillshade && !settings.area && !settings.grid && !(hasResult && settings.heatmap) && !settings.trail && !settings.road && !settings.river && !settings.water && !settings.access && <span>배경지도만 표시 중</span>}{settings.trail && <span><i className="trail-sample" />등산로</span>}{settings.road && <span><i className="road-sample" />도로</span>}{settings.river && <span><i className="river-sample" />하천</span>}{settings.water && <span><i className="water-sample" />호수·수역</span>}{settings.access && <span>사선 · 통행 불가 / 점선 · 확인 필요</span>}<small>표시 레이어 · 통행 조건은 지형 편집에서 변경</small></div></section>
       {!comparison && timeline && frame && settings.heatmap && <section className="fw-time-slider" aria-label="시간별 모델 결과">
         <Button variant="primary" size="sm" icon={playingTimeline ? Pause : Play} aria-label={playingTimeline ? '일시정지' : '시간 변화 재생'}
           onClick={toggleTimelinePlayback}>{playingTimeline ? '정지' : '재생'}</Button>
@@ -1393,10 +1387,13 @@ function App() {
           tools={<div className="analysis-setup__tools">
             {!region.liveAbm && <p>20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
             {modelDemoAction}
-            <Button size="sm" disabled={!readyCase(caseInput, analysisGrid)} onClick={() => {
-              if (caseInput.start) showTimeline(demoTimeline(analysisGrid, caseInput.start, Date.parse(caseInput.lastSeenUtc)))
-            }}>시간 변화 예제 보기</Button>
-            <p>합성 자료로 화면 동작을 확인합니다.</p>
+            {/* 합성 예제는 모델 결과가 아니어서 배포 화면에서는 숨기고 개발 서버에서만 화면 확인용으로 쓴다. */}
+            {import.meta.env.DEV && <>
+              <Button size="sm" disabled={!readyCase(caseInput, analysisGrid)} onClick={() => {
+                if (caseInput.start) showTimeline(demoTimeline(analysisGrid, caseInput.start, Date.parse(caseInput.lastSeenUtc)))
+              }}>시간 변화 예제 보기</Button>
+              <p>합성 자료로 화면 동작을 확인합니다(개발 서버 전용).</p>
+            </>}
             <Button size="sm" onClick={runDistance} disabled={Boolean(pendingLocation) || Boolean(previewRunning) || !readyCase(caseInput, analysisGrid)}>거리 순위 보기</Button>
             <p>시작점에 가까운 셀부터 순위를 표시합니다. 지형·시간은 반영하지 않습니다.</p>
           </div>} />

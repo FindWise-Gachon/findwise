@@ -1,3 +1,4 @@
+import { ProbabilityLegend } from './ProbabilityLegend'
 import type { RunComparison } from './compare'
 import { formatElapsed, type Timeline } from './timeline'
 
@@ -38,7 +39,7 @@ export function ComparisonControls({ comparison, step, lastSeenMs, onStep, onClo
           disabled={comparison.pairs.length === 1} value={step} aria-valuetext={formatElapsed(elapsed)}
           onChange={event => onStep(Number(event.target.value))} />
       </div>
-      <div className="time-scale"><b>공통 상대 밀도 · 표시용 분포</b><i /><span>낮음 → 높음 · 구역 확률은 원본 셀로 계산</span></div>
+      <ProbabilityLegend model="A·B 각각" />
     </section>
   </>
 }

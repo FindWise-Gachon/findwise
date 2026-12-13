@@ -353,3 +353,8 @@
 .gps-evidence{display:grid;gap:9px}
 .gps-evidence dl{font-variant-numeric:tabular-nums}
 .incident-timeline li[data-kind=adoption]{--incident-color:#a3e4ad}
+.probability-legend{display:grid;gap:4px}
+.probability-legend__bands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+.probability-legend__bands span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.probability-legend__bands i{width:10px;height:10px;border-radius:2px}
+.probability-legend small{color:var(--fw-fg-muted, #666);white-space:normal;line-height:1.4}
