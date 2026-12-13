@@ -6,6 +6,31 @@ export type CandidateArea = {
   lastRow: number
   firstColumn: number
   lastColumn: number
+  clueIds?: string[]
+}
+
+export const candidateLimit = 10
+export const areaClueLimit = 40
+
+const areaFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
+const probabilityFormat = new Intl.NumberFormat('ko-KR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+export const formatSize = (size: number) => size < 1_000_000 ? `${areaFormat.format(size)} m²` : `${areaFormat.format(size / 1_000_000)} km²`
+export const formatMass = (mass: number) => mass > 0 && mass < 0.001 ? '<0.1%' : probabilityFormat.format(mass)
+
+export function readCandidateAreas(value: unknown, grid: GridSpec): CandidateArea[] {
+  if (!Array.isArray(value)) return []
+  const areas: CandidateArea[] = []
+  for (const area of value) {
+    if (!area || typeof area !== 'object') continue
+    const { id, firstRow, lastRow, firstColumn, lastColumn, clueIds } = area as CandidateArea
+    if (![id, firstRow, lastRow, firstColumn, lastColumn].every(Number.isSafeInteger) ||
+        id <= 0 || firstRow < 0 || firstColumn < 0 || lastRow >= grid.rows || lastColumn >= grid.columns ||
+        lastRow < firstRow || lastColumn < firstColumn || areas.some(item => item.id === id)) continue
+    const clues = Array.isArray(clueIds) ? [...new Set(clueIds.filter(id => typeof id === 'string' && id))].slice(0, areaClueLimit) : []
+    areas.push({ id, firstRow, lastRow, firstColumn, lastColumn, ...(clues.length ? { clueIds: clues } : {}) })
+    if (areas.length === candidateLimit) break
+  }
+  return areas
 }
 
 export type AreaProbability =

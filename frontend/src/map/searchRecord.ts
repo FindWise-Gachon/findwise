@@ -46,14 +46,17 @@ export type NewSearchRecord = Omit<SearchedRecord, 'sequence'> | BlockedRecord
 
 export function searchCaseKey(gridId: string, input: CaseInput) {
   if (!input.start || !Number.isFinite(Date.parse(input.lastSeenUtc))) return ''
+  if (input.recordKey) return input.recordKey
   const first = input.gpsAdoptions?.[0]
   const original = first?.previous ?? first
   return JSON.stringify([gridId, original?.point ?? input.start, original?.atUtc ?? new Date(input.lastSeenUtc).toISOString()])
 }
 
-export function reportDuplicateKey(searchedAtUtc: string, rawText: string, eventId?: string) {
+export function reportDuplicateKey(searchedAtUtc: string, rawText: string, eventId?: string, runKey?: string) {
   const key = [searchedAtUtc, rawText.normalize('NFC').trim().replace(/\s+/g, ' ')]
-  return JSON.stringify(eventId ? [...key, eventId] : key)
+  if (eventId) key.push(eventId)
+  if (runKey) key.push(runKey)
+  return JSON.stringify(key)
 }
 
 export function readReportFields(fields: ReportFields) {
@@ -97,8 +100,13 @@ export function readSearchRecords(value: unknown[], grid: GridSpec, caseKey: str
         !isUtc(record.searchedAtUtc) || !isUtc(record.approvedAtUtc) || record.searchedAtUtc > record.approvedAtUtc ||
         (record.eventId !== undefined && (typeof record.eventId !== 'string' || !record.eventId || record.eventId.length > 64)) ||
         (record.eventType !== undefined && (typeof record.eventType !== 'string' || record.eventType.length > 20)) ||
-        record.duplicateKey !== reportDuplicateKey(record.searchedAtUtc, record.rawText, record.eventId) ||
         !Array.isArray(record.point) || !validLocation(grid, record.point) || !validReportRadius(record.radius)) {
+      throw new Error('저장된 현장 보고의 형식을 확인할 수 없습니다.')
+    }
+    const legacyKey = reportDuplicateKey(record.searchedAtUtc, record.rawText, record.eventId)
+    const runDuplicateKey = record.kind === 'searched' && record.eventId
+      ? reportDuplicateKey(record.searchedAtUtc, record.rawText, record.eventId, record.runKey) : legacyKey
+    if (record.duplicateKey !== legacyKey && record.duplicateKey !== runDuplicateKey) {
       throw new Error('저장된 현장 보고의 형식을 확인할 수 없습니다.')
     }
     if (ids.has(record.id) || duplicates.has(record.duplicateKey)) throw new Error('저장된 현장 보고가 중복되었습니다.')
