@@ -69,3 +69,19 @@ test('initial unit mass does not hide later frames, and display glow never chang
   assert.ok(pixels.some((value, index) => index % 4 === 3 && value > 0))
   assert.equal(JSON.stringify(timeline.frames), before)
 })
+
+test('radio case demo loads 73 half-hour frames on its own grid without find location', async () => {
+  const radio = regions['yosemite-radio-20km']
+  const value = await loadModelDemo(radio)
+  const timeline = readTimeline(value, radio.grid)
+  assert.equal(timeline.frames.length, 73)
+  assert.equal(timeline.frames.at(-1)?.elapsed_seconds, 129600)
+  assert.equal(timeline.simulation?.samples, 500)
+  for (const frame of timeline.frames) assert.ok(Math.abs(frame.cells.reduce((sum, [, mass]) => sum + mass, 0) - 1) < 1e-8)
+  assert.throws(() => readTimeline(value, region.grid))
+  const root = new URL('../../data/demo/' + radio.modelDemo!.directory + '/', import.meta.url)
+  for (const name of ['case.json', 'grid.json', 'metadata.json', 'timeline.json']) {
+    const text = await readFile(new URL(name, root), 'utf8')
+    assert.doesNotMatch(text, /found|truth|ground_truth/)
+  }
+})

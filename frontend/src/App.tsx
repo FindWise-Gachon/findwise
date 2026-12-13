@@ -51,6 +51,7 @@ import { Callout } from './ui/Callout'
 import { Disclosure } from './ui/Disclosure'
 import { ModeBanner } from './ui/ModeBanner'
 import { RunList, runLimit, type AnalysisRun } from './map/RunList'
+import { ModelEvaluation } from './map/ModelEvaluation'
 import { Segmented } from './ui/Segmented'
 import { Select } from './ui/Select'
 import { IconButton } from './ui/IconButton'
@@ -1413,6 +1414,7 @@ function App() {
           onReport={timeline?.abmPreview && import.meta.env.DEV ? () => { setReportView('entry'); openPanel('report') } : undefined} />
       </TabPanel>}
       {panel === 'results' && analysisTab === 'compare' && <TabPanel tabsId="analysis" value="compare">
+        <ModelEvaluation />
         <RunList runs={runs} current={ring ?? timeline} onCompare={compareWith} />
       </TabPanel>}
       {panel === 'sources' && <section className="workspace-settings">
