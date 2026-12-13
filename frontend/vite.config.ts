@@ -64,7 +64,7 @@ function modelPreview(): Plugin {
           if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}` &&
               request.headers.origin !== `https://${request.headers.host}`) return reject(403, '같은 사이트에서 요청해 주세요.')
           const length = Number(request.headers['content-length'])
-          if (!Number.isSafeInteger(length) || length < 1 || length > (model === 'abm' ? 8 * 1024 * 1024 : 512) ||
+          if (!Number.isSafeInteger(length) || length < 1 || length > (model === 'abm' ? 8 * 1024 * 1024 : 8 * 1024) ||
               request.headers['content-type'] !== 'application/json') return reject(400, '모델 입력 형식을 확인해 주세요.')
 
           let point: unknown
@@ -79,8 +79,11 @@ function modelPreview(): Plugin {
           let args: string[]
           let stdin: string | undefined
           if (model === 'ring') {
-            if (!isCoordinatePair(point) || !projectedToCell(analysisGrid, ...point)) return reject(400, '분석 범위 안에서 위치를 선택해 주세요.')
-            args = point.map(String)
+            // 배포 함수(api/ring.py)와 같은 본문 {grid, point}. 격자는 서버의 지역 정의를 쓰고 화면이 보낸 ID만 대조한다.
+            const { grid: sentGrid, point: xy } = (point ?? {}) as { grid?: { grid_id?: unknown }; point?: unknown }
+            if (sentGrid?.grid_id !== analysisGrid.id) return reject(400, '작업 지역의 격자를 확인해 주세요.')
+            if (!isCoordinatePair(xy) || !projectedToCell(analysisGrid, ...xy)) return reject(400, '분석 범위 안에서 위치를 선택해 주세요.')
+            args = xy.map(String)
           } else {
             if (!region.liveAbm) return reject(400, '20km 영역에서는 사전 계산된 ABM 결과를 불러와 주세요. 단일 전략 실행은 기존 범위에서 지원합니다.')
             if (!point || typeof point !== 'object') return reject(400, 'ABM 입력 형식을 확인해 주세요.')

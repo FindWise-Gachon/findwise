@@ -94,7 +94,7 @@ function TimeField({ utc, onConfirm }: { utc: string; onConfirm: (utc: string) =
   </form>
 }
 
-/** ① 사건 › 확인 정보 (Figma 157:5837). 마지막 확인 위치·시각과 단서(사건 마커). 분석 실행은 하단 고정 버튼. */
+/** ① 사건 › 확인 정보 (Figma 157:5837). 마지막 확인 위치·시각과 단서(사건 마커). 분석 단계로 넘어가는 버튼(분석으로)은 하단 고정. */
 export function CaseInfo({ input, pendingLocation, markers, markersReady, message, error, onCoordinates, onPick, onInfo, onTime, onAddClue, onClue }: {
   input: CaseInput
   pendingLocation: boolean

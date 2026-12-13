@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readRingResult } from '../src/map/ring.ts'
+import { inflateRingPayload, readRingResult } from '../src/map/ring.ts'
 import { paintRingOverlay } from '../src/map/ringOverlay.ts'
 import { probabilityBands } from '../src/map/probabilityBands.ts'
 import type { GridSpec } from '../src/map/grid.ts'
@@ -40,4 +40,14 @@ test('paints Ring cells by cumulative probability area without painting zero-mas
   assert.equal(alpha(4), 0)
   assert.equal(alpha(8), 0)
   assert.deepEqual(result.palette, [0, 0.01, 0.24])
+})
+
+test('compressed web response reads the same as the dev server response', async () => {
+  const raw = new Uint8Array([2, 1, 0, 1])
+  const packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+  const { cell_indices: _, ...rest } = payload
+  const web = { ...rest, cell_indices_zlib: btoa(String.fromCharCode(...packed)) }
+  assert.deepEqual(readRingResult(await inflateRingPayload(web), grid), readRingResult(payload, grid))
+  assert.equal(await inflateRingPayload(payload), payload)
+  await assert.rejects(inflateRingPayload({ ...rest, cell_indices_zlib: btoa('not zlib') }))
 })

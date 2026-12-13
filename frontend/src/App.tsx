@@ -26,7 +26,7 @@ import { regionCaseStorageKey, regions } from './map/regions'
 import { boundary, gridManifest, gridMinZoom, projectedRectangle, projectedToCell, toLngLat, toProjected, type Cell } from './map/grid'
 import { abmFrameMetrics, abmTimelineBounds, isAbmTimeline, demoTimeline, formatElapsed, readTimeline, type Timeline } from './map/timeline'
 import { ProbabilityLegend } from './map/ProbabilityLegend'
-import { readRingResult, type RingResult } from './map/ring'
+import { inflateRingPayload, readRingResult, type RingResult } from './map/ring'
 import { ReportArea, ReportPanel, reportFormId, type RadioDraft, type ReportView, type ReviewInput } from './map/ReportPanel'
 import { changesProbability, missingFields, placedLocation, radioClient, radioEdits, readExtract, readRadioEvent, transcribeAudio, type RadioDecision, type RadioItem } from './map/radio'
 import { radioGazetteer } from './map/radioGazetteer'
@@ -65,6 +65,8 @@ const pendingMarkerKey = region.id === 'yosemite-valley' ? unassignedMarkerKey :
 const nowIso = () => new Date().toISOString()
 const nowMs = () => Date.now()
 const emptyRadioDraft = (): RadioDraft => ({ type: '자동', text: '', reporter: '', radius: '', time: localDateTime(new Date().toISOString()).slice(0, 16), point: null })
+// 웹(Vercel)에는 Ring 함수(api/ring.py)만 있다. ABM 실시간 실행은 로컬 개발 서버에서만 한다.
+const liveAbm = import.meta.env.DEV && region.liveAbm
 const modelEndpoint = (model: string) => `${import.meta.env.BASE_URL}api/${model}?region=${region.id}`
 const gridDefinition = gridManifest(analysisGrid)
 const [west, south, east, north] = gridDefinition.projected_extent
@@ -523,14 +525,14 @@ function App() {
       const response = await fetch(modelEndpoint(model), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(model === 'ring' ? toProjected(analysisGrid, caseInput.start)
+        body: JSON.stringify(model === 'ring' ? { grid: gridDefinition, point: toProjected(analysisGrid, caseInput.start) }
           : { lkp: caseInput.start, last_seen_utc: caseInput.lastSeenUtc, hours, terrain: accessInput,
             behavior: options.behavior, apply_access: options.applyAccess, allow_unknown: options.allowUnknown, slope_limit: options.slopeLimit }),
         signal: request.signal,
       })
       const payload = await response.json()
       if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : '모델을 실행하지 못했습니다.')
-      const nextRing = model === 'ring' ? readRingResult(payload, analysisGrid) : null
+      const nextRing = model === 'ring' ? readRingResult(await inflateRingPayload(payload), analysisGrid) : null
       const nextTimeline = model === 'abm' ? readTimeline(payload, analysisGrid) : null
       if (nextTimeline && !nextTimeline.abmPreview) throw new Error('ABM 결과 정보가 없습니다.')
       if (request.signal.aborted) return
@@ -546,7 +548,7 @@ function App() {
       setPanel(previous => previous === 'modules' ? (window.matchMedia('(max-width: 760px)').matches ? null : 'results') : previous)
     } catch (error) {
       if (!request.signal.aborted) setPreviewError(error instanceof Error && !(error instanceof SyntaxError) && !(error instanceof TypeError)
-        ? error.message : '모델에 연결하지 못했습니다. 개발 서버가 실행 중인지 확인해 주세요.')
+        ? error.message : '모델에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.')
     } finally {
       if (previewRequest.current === request) {
         previewRequest.current = null
@@ -1077,11 +1079,11 @@ function App() {
     `현장 보고 ${searchRecords.records.length}`,
   ].join(' · ')
   const analysisRun = analysisRunState({ input: caseInput, hasPending: Boolean(pendingLocation), running: previewRunning,
-    settings: modelSettings, liveAbm: region.liveAbm, status: analysis.status, terrain: terrainData })
+    settings: modelSettings, liveAbm, status: analysis.status, terrain: terrainData })
   // 오래된 결과를 지금 조건으로 다시 계산한다. 거리 순위는 바로, 모델은 조건 탭의 설정으로 실행한다.
   const rerunAnalysis = () => {
     if (distanceRun && !ring && !timeline) { runDistance(); return }
-    if (import.meta.env.DEV && analysisRun.canRun) void runPreview(modelSettings.model, modelSettings.hours, modelSettings.abm)
+    if (analysisRun.canRun) void runPreview(modelSettings.model, modelSettings.hours, modelSettings.abm)
     else setAnalysisTab('setup')
   }
   const analysisHeadline = timeline ? `${timeline.synthetic ? '예제' : isAbmTimeline(timeline) ? 'ABM' : '시간별'} 결과, 확인 후 ${elapsed}${resultNotice ? ' · 다시 계산 필요' : ''}`
@@ -1319,8 +1321,8 @@ function App() {
         : panel === 'report' ? <Tabs id="report" label="현장 보고 화면" value={reportView} onChange={view => { setReportView(view); setReportMessage('') }}
           tabs={[{ value: 'entry', label: '보고 작성' }, { value: 'records', label: radioWaiting ? `승인 기록 ${radioWaiting}` : '승인 기록' }]} /> : undefined}
       footer={panel === 'modules' && caseTab === 'info' ? <Button key="case-run" variant="primary" disabled={!readyCase(caseInput, analysisGrid) || Boolean(pendingLocation)}
-        onClick={() => openAnalysis()}>분석 실행</Button>
-        : panel === 'results' && analysisTab === 'setup' && import.meta.env.DEV
+        onClick={() => openAnalysis()}>분석으로</Button>
+        : panel === 'results' && analysisTab === 'setup'
           ? <Button key="analysis-run" variant="primary" type="submit" form={analysisFormId} disabled={!analysisRun.canRun}>{analysisRun.label}</Button>
         : panel === 'results' && analysisTab === 'result' && hasResult
           ? resultNotice ? <Button key="analysis-rerun" variant="primary" disabled={Boolean(previewRunning) || (Boolean(ring || timeline?.abmPreview) && !analysisRun.canRun)} onClick={rerunAnalysis}>다시 계산</Button>
@@ -1383,7 +1385,7 @@ function App() {
       {panel === 'results' && analysisTab === 'setup' && <TabPanel tabsId="analysis" value="setup">
         {timelineError && <Callout tone="danger" title="결과를 불러오지 못했습니다" role="alert" className="analysis-alert">{timelineError}</Callout>}
         <DistancePanel input={caseInput} hasPending={Boolean(pendingLocation)} onCase={() => { setCaseTab('info'); setPanel('modules') }}
-          onRunModel={import.meta.env.DEV ? runPreview : undefined} modelSettings={modelSettings} onModelSettings={setModelSettings} liveAbm={region.liveAbm}
+          onRunModel={runPreview} modelSettings={modelSettings} onModelSettings={setModelSettings} liveAbm={liveAbm}
           analysisStatus={analysis.status} terrain={terrainData} onRefreshData={refreshAnalysisData} running={previewRunning}
           tools={<div className="analysis-setup__tools">
             {!region.liveAbm && <p>20 × 20km · 10m 격자. 새 범위의 DEM·통행 자료는 준비 중입니다. Ring 실행과 저장된 결과 보기를 지원합니다.</p>}
