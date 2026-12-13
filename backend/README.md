@@ -69,6 +69,37 @@ LKP는 `--lkp-xy X Y`(격자와 같은 투영좌표, m)로도 지정할 수 있�
 - 웹에서 **Ring 모델 실행**을 누르면 로컬 Vite 서버가 `ring_preview.py`를 호출해 동일한 계산 함수의 결과를 지도에 전달합니다. 실행에는 `backend/.venv/bin/python`을 사용하며, 다른 환경은 Vite 실행 전에 `FINDWISE_PYTHON`에 Python 실행 파일의 절대 경로를 지정할 수 있습니다.
 - CLI가 저장한 NPZ는 분석용 파일입니다. 웹의 시간별 결과 가져오기는 기존 JSON 형식을 사용합니다.
 
+## Ring 기준선과 ABM 비교 평가
+
+요세미티 ABM 본실험 결과 묶음(`yosemite-final-24h_full.zip`)의 사건마다 Ring 모델을 실행하고, 두 모델을 같은 함수로 채점해 표와 그림을 만듭니다.
+
+```bash
+PYTHONPATH=backend python -m app.evaluation.compare_ring_abm \
+  --abm-zip ~/orca/yosemite-final-24h-handoff/yosemite-final-24h_full.zip \
+  --output data/evaluation/yosemite/ring-vs-abm \
+  --subject-type hiker_temperate_mountain --workers 8
+```
+
+- Ring의 입력은 사건별 격자와 IPP뿐입니다. 발견점은 채점에만 씁니다. 결과는 발견점에서 나온 값이므로 `data/evaluation/` 아래에 두고 커밋하지 않습니다.
+- Ring에는 시간 축이 없습니다. Ring 지도 한 장을 ABM의 모든 시점(0~24시간)과 비교합니다.
+- ABM 지도는 에이전트 500명의 위치 표본이라 10 m 셀에서는 거의 겹치지 않습니다. 순위 지표는 250 m(대표)와 100 m 구간으로 묶어 계산합니다.
+- 재계산한 ABM 지표를 묶음 안의 `metrics/frame_metrics.csv`와 대조하고, 다르면 종료 코드 1로 끝납니다.
+
+| 지표 | 정의 |
+| --- | --- |
+| `bin_*_recall_at_{A}km2` | 확률이 높은 구간부터 A km²를 수색했을 때 발견 구간이 포함되는 비율. 동점은 비율로 포함하고 확률 0인 구간은 수색하지 않음 (ABM 실험과 같은 규칙) |
+| `bin_*_recall_zl_at_{A}km2` | 위와 같되 확률 0인 구간을 마지막에 무작위 순서로 수색 |
+| `bin_*_area_to_find_km2` | 발견 구간까지 수색하는 면적의 기댓값 (0 구간은 마지막에 수색) |
+| `mass_within_{r}m` | 발견점 반경 r 안의 확률 합 |
+| `expected_distance_m` | 발견점까지의 확률 가중 평균 거리 |
+| `in_grid_mass` | Ring 확률 중 격자 안에 들어온 비율 (정규화 전) |
+
+Ring은 격자 전체에 확률이 있고 ABM은 약 500개 셀에만 있습니다. 0 구간을 수색하지 않는 규칙만 쓰면 넓은 면적에서 ABM이 불리하므로 두 규칙을 모두 기록합니다.
+
+집계는 세 집합으로 냅니다: `all`(발견점이 격자 밖이면 적중률 0), `found_in_grid`, `paper_compatible`.
+
+출력: `ring_case_metrics.csv`(사건당 1행), `abm_frame_metrics.csv`(사건 × 시점), `comparison_aggregate.csv`, `paired_comparison.csv`(사건별 Ring − ABM 차이, 우세 건수, Wilcoxon 부호순위 검정), `summary.md`, `run.json`, `figures/`(수색 면적별 발견 비율, 시간별 적중률, 시간별 거리 지표, 사건별 산점도, 예시 지도).
+
 ## 지형과 이동 조건
 
 ### 분석 자료 준비 상태

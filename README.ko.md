@@ -128,6 +128,8 @@ GPS 마커에는 신호 출처와 위치 오차(m)를 기록할 수 있습니다
 
 백엔드의 `backend/app/abm_reproduction/`은 Hashimoto 외(2022·2026)의 에이전트 기반 실종자 행동 모델을 재현합니다. 백엔드 전략으로 무작위 보행, 머물기, 높은 곳 오르기, 되돌아가기, 경로 따라가기, 방향 유지를 구현했습니다. 결정 지점의 행동 전환과 등고선 따라가기는 아직 없습니다. 등고선 따라가기는 논문 본문에 임계값이 없어 부록의 정의를 확인한 뒤 추가합니다. [행동 전략 패키지](backend/app/abm_reproduction/strategies/README.md)를 참고하세요.
 
+`backend/app/evaluation/compare_ring_abm.py`는 요세미티 ABM 실험 결과의 사건마다 Ring 기준선을 실행하고, 두 모델을 같은 지표(수색 면적별 적중률, 발견까지의 수색 면적, 발견점 주변 확률)로 채점해 표와 그림을 만듭니다. 발견점은 채점에만 쓰고 결과는 `data/evaluation/`에 두어 커밋하지 않습니다. 실행 방법과 지표 정의는 [백엔드 README](backend/README.md)를 참고하세요.
+
 요세미티 시작점–발견점 자료는 이용 조건과 유효 사건쌍을 확인한 뒤 위치 예측 평가에 사용합니다. 실제 무전 기록이 없는 경우 보고 처리·지도 갱신 실험은 합성 시나리오로 분리합니다. 해외 평가 결과를 국내 성능으로 그대로 일반화하지 않습니다. 무전 시험지는 개발용과 최종용으로 나누며 최종용은 확정 뒤 한 번만 재고 결과와 SHA-256을 보관합니다. 북한산 개발용 지명 사전은 `data/samples/radio-gazetteer-bukhansan.json`입니다.
 
 지역과 격자는 `frontend/src/map/regions.ts`에서 설정합니다. 북한산은 팀 시연 자료의 10m 격자와 등산로·하천, 고도·경사 표시 이미지를 사용합니다. 전달받은 `trails.geojson`, `waterways.geojson`, `elevation.png`, `slope.png`를 `data/raw/bukhansan-demo/`에 둡니다. 북한산의 고도·경사를 사용하는 분석에는 해당 격자에 정렬된 수치 DEM `data/processed/bukhansan-terrain.npz`가 필요합니다. 계산 격자 크기와 원본 고도자료 해상도는 구분합니다. 등고선은 표시용 레이어이며, 지형 분석에는 수치 고도자료를 사용합니다. 발견점 등 평가 정답은 예측 입력과 수색 범위 선정에서 제외합니다.
