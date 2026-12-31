@@ -5,7 +5,14 @@
 import json
 import unittest
 
-from app.radio.extract import classify, extract_report, find_location, main
+from app.radio.extract import (
+    classify,
+    effective_sentence,
+    extract_report,
+    find_location,
+    main,
+    split_reports,
+)
 from app.radio.locate import Gazetteer
 from app.radio.schema import Confidence, EventType, RadioReport, Status
 from app.radio.update_map import GridSpec
@@ -75,6 +82,47 @@ class ConfidenceTest(unittest.TestCase):
         self.assertEqual(one("동쪽 계곡 수색 완료")[1][0].confidence, Confidence.NORMAL)
 
 
+class CorrectionTest(unittest.TestCase):
+    """'A가 아니라 B'에서 부정된 A를 이벤트에 반영하지 않는다."""
+
+    def test_correction_uses_corrected_location(self):
+        _, events = one("동쪽 계곡이 아니라 서쪽 능선 수색 완료")
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].type, EventType.SEARCHED)
+        self.assertEqual(events[0].location.value, "서쪽 능선")
+
+    def test_correction_uses_corrected_clue_location(self):
+        _, events = one("동쪽 계곡이 아니라 서쪽 능선에서 배낭 발견")
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].type, EventType.CLUE)
+        self.assertEqual(events[0].location.value, "서쪽 능선")
+        self.assertNotIn("동쪽 계곡", events[0].note)
+
+    def test_correction_uses_corrected_confidence(self):
+        _, events = one(
+            "동쪽 계곡은 대충 수색한 게 아니라 서쪽 능선을 꼼꼼히 수색 완료"
+        )
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].type, EventType.SEARCHED)
+        self.assertEqual(events[0].confidence, Confidence.THOROUGH)
+
+    def test_additive_expression_is_not_treated_as_correction(self):
+        self.assertEqual(
+            effective_sentence("동쪽 계곡뿐만 아니라 서쪽 능선도 위험"),
+            "동쪽 계곡뿐만 아니라 서쪽 능선도 위험"
+        )
+
+    def test_retraction_does_not_create_event(self):
+        result, events = one("앞선 보고는 취소합니다.")
+
+        self.assertEqual(events, [])
+        self.assertEqual(result.report.status, Status.LOG_ONLY)
+        self.assertTrue(result.warnings)
+
+
 class MultiSentenceTest(unittest.TestCase):
     def test_two_events_and_ids(self):
         _, events = one("동쪽 계곡 수색 완료. 서쪽 능선에서 등산 스틱 발견.")
@@ -91,10 +139,59 @@ class MultiSentenceTest(unittest.TestCase):
         _, events = one("동쪽 계곡 수색 완료")
         self.assertEqual(events[0].note, "")
 
-    def test_comma_does_not_split(self):
+    def test_independent_reports_separated_by_comma(self):
         _, events = one("동쪽 계곡 수색 완료, 서쪽 능선 위험")
-        self.assertEqual(len(events), 1)  # 쉼표로는 나누지 않는다(문장 부호 . ! ? ; 줄바꿈만)
 
+        self.assertEqual(len(events), 2)
+        self.assertEqual(
+            [e.type for e in events],
+            [EventType.SEARCHED, EventType.HAZARD]
+        )
+        self.assertEqual(
+            [e.location.value for e in events],
+            ["동쪽 계곡", "서쪽 능선"]
+        )
+
+
+    def test_location_and_action_are_not_separated(self):
+        _, events = one("동쪽 계곡, 수색 완료")
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].type, EventType.SEARCHED)
+        self.assertEqual(events[0].location.value, "동쪽 계곡")
+
+
+    def test_not_found_followup_after_comma(self):
+        _, events = one("동쪽 계곡 수색 완료, 아무것도 없습니다.")
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].type, EventType.SEARCHED)
+        self.assertEqual(events[0].location.value, "동쪽 계곡")
+        self.assertEqual(events[0].note, "흔적 없음")
+
+    def test_multiple_independent_reports(self):
+        _, events = one(
+            "동쪽 계곡 수색 완료, 서쪽 능선에서 배낭 발견, 북쪽 사면 낙석 위험"
+        )
+
+        self.assertEqual(len(events), 3)
+        self.assertEqual(
+            [e.type for e in events],
+            [
+                EventType.SEARCHED,
+                EventType.CLUE,
+                EventType.HAZARD,
+            ]
+        )
+        self.assertEqual(
+            [e.location.value for e in events],
+            ["동쪽 계곡", "서쪽 능선", "북쪽 사면"]
+        )
+
+        self.assertEqual(
+            [e.event_id for e in events],
+            ["r-1-0", "r-1-1", "r-1-2"]
+        )
 
 class LocationTest(unittest.TestCase):
     def test_forms(self):
@@ -295,6 +392,13 @@ class RuleImprovementTest(unittest.TestCase):
     def test_numbered_zone_location(self):
         self.assertEqual(find_location("3구역 수색 완료").value, "3구역")
         self.assertEqual(find_location("제 2 구간 진입 불가").value, "제 2 구간")
+
+    def test_no_path_is_not_searched(self):
+        self.assertEqual(self.kinds("길도 없습니다."), [])
+        self.assertEqual(
+            self.kinds("북쪽 능선 낙석 위험, 길도 없습니다."),
+            [EventType.HAZARD],
+        )
 
 
 class PlaceAnchoredRelativeTest(unittest.TestCase):

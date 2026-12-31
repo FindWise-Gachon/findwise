@@ -63,6 +63,7 @@ _BLOCKED = re.compile(
 _NOT_FOUND = re.compile(
     r"미발견|아무것도\s*없|흔적\s*없|단서\s*없|없어요|없습니다|없음"
     r"|발견\s*(?:하지\s*)?못|발견되지\s*않|찾지\s*못|찾을\s*수\s*없|못\s*(?:찾|발견)")
+_NO_PATH = re.compile(r"길(?:도|이|은|는|조차)?\s*없")
 _CLUE = re.compile(
     r"발견|습득|찾았"
     r"|(?:발자국|자국|신발|장갑|모자|스틱|물병|로프|배낭|옷|흔적).{0,12}(?:보이|보입|있습|있어|떨어져|봤)")
@@ -100,6 +101,17 @@ class Extraction:
         return {"report": self.report.to_dict(), "warnings": list(self.warnings)}
 
 
+def effective_sentence(sentence: str) -> str:
+    """'A가 아니라 B'에서 부정된 A를 제외한다."""
+    if _ADDITIVE.search(sentence):
+        return sentence
+
+    split = _NOT_BUT.search(sentence)
+    if split:
+        return sentence[split.end():].strip()
+
+    return sentence
+
 def classify(sentence: str) -> Optional[tuple[EventType, str]]:
     """한 문장의 (이벤트 유형, 일치한 규칙 이름). 판단할 수 없으면 None.
 
@@ -119,7 +131,7 @@ def classify(sentence: str) -> Optional[tuple[EventType, str]]:
     rest = _HAZARD_NEGATED.sub(" ", sentence) if negated else sentence
     if _BLOCKED.search(rest):
         return EventType.BLOCKED, "blocked"
-    if _NOT_FOUND.search(rest):
+    if _NOT_FOUND.search(rest) and not _NO_PATH.search(rest):
         return EventType.SEARCHED, "not_found"
     if _CLUE.search(rest):
         return EventType.CLUE, "clue"
@@ -127,6 +139,29 @@ def classify(sentence: str) -> Optional[tuple[EventType, str]]:
         return EventType.SEARCHED, "searched"
     return None
 
+
+def split_reports(text: str) -> list[str]:
+    reports = []
+
+    for sentence in _SENTENCE_SPLIT.split(_clean_speech(text)):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+
+        # 정정·철회 문장은 임의로 나누지 않는다.
+        if _RETRACTION.search(sentence) or _NOT_BUT.search(sentence):
+            reports.append(sentence)
+            continue
+
+        parts = [part.strip() for part in sentence.split(",") if part.strip()]
+
+        # 각 부분이 독립적으로 분류될 때만 분리한다.
+        if len(parts) > 1 and all(classify(part) is not None for part in parts):
+            reports.extend(parts)
+        else:
+            reports.append(sentence)
+
+    return reports
 
 def is_deliberate_skip(sentence: str) -> bool:
     """규칙이 '이벤트가 아니다'라고 일부러 건너뛰는 문장인가 (수색 미완료, 이미 해소된 위험, 위험 부정).
@@ -229,7 +264,7 @@ def extract_report(text: str, report_id: str, reporter: str = "",
 
     warnings: list[str] = []
     events: list[FieldEvent] = []
-    sentences = [s for s in (t.strip() for t in _SENTENCE_SPLIT.split(_clean_speech(raw))) if s]
+    sentences = split_reports(raw)
     last_event_sentence = -1  # 마지막으로 이벤트를 만든(또는 합친) 문장의 번호
     carry_not_found = False  # 위치 없이 먼저 나온 "발견하지 못했습니다"를 뒤의 수색 완료 이벤트 메모로 넘긴다
     for index, sentence in enumerate(sentences):
@@ -249,7 +284,11 @@ def extract_report(text: str, report_id: str, reporter: str = "",
                 warnings.append(f"유형을 판단하지 못한 문장: '{sentence}'")
             continue
         kind, rule = result
-        location, location_warnings = locate_sentence(sentence, gazetteer, reference_xy, grid)
+        active_sentence = effective_sentence(sentence)
+
+        location, location_warnings = locate_sentence(
+            active_sentence, gazetteer, reference_xy, grid
+        )
         # 위치 없이 바로 이어진 진입 불가·위험 문장("길이 끊겼습니다")은 앞 이벤트의 설명이다. 이벤트를 늘리지 않는다
         if (kind in (EventType.BLOCKED, EventType.HAZARD) and rule != "llm" and not location.value and events
                 and events[-1].type == kind and last_event_sentence == index - 1):
@@ -267,17 +306,17 @@ def extract_report(text: str, report_id: str, reporter: str = "",
             events[-1].note = events[-1].note or "흔적 없음"
             continue
         if rule == "llm":
-            note = f"[AI 해석] {sentence}"
+            note = f"[AI 해석] {active_sentence}"
         elif kind == EventType.SEARCHED:
             note = "흔적 없음" if (rule == "not_found" or carry_not_found) else ""  # 뒤 문장의 '아무것도 없다'가 붙을 수 있게 비워 둔다
             carry_not_found = False
         else:
-            note = sentence
+            note = active_sentence
         if not location.value:
             warnings.append(f"위치 표현을 찾지 못했습니다: '{sentence}' (지도에서 위치를 지정해야 반영됩니다)")
         events.append(FieldEvent(
             event_id=f"{report_id}-{len(events)}", type=kind, location=location,
-            confidence=find_confidence(sentence), note=note, status=Status.PENDING))
+            confidence=find_confidence(active_sentence), note=note, status=Status.PENDING))
         last_event_sentence = index
 
     if not events:
