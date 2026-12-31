@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { Marker, type GeoJSONSource, type Map, type MapMouseEvent } from 'maplibre-gl'
 import type { FeatureCollection, Point, Polygon } from 'geojson'
-import { candidateLimit, areaName, candidateArea, candidateExtent, candidateMass, candidateSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
+import { candidateLimit, areaName, candidateArea, candidateExtent, candidateMass, candidateSize, formatMass, formatSize, orderCandidates, type AreaProbability, type CandidateArea, type CandidateOrder } from './candidateArea'
 import type { ReportEffect } from './reportEffect'
 import { cellCenter, projectedRectangle, projectedToCell, toLngLat, toProjected, type Cell, type GridSpec } from './grid'
 import { Crosshair, Scan, Trash2, X } from 'lucide-react'
@@ -13,11 +13,7 @@ import { IconButton } from '../ui/IconButton'
 import { Select } from '../ui/Select'
 import './CandidatePanel.css'
 
-const areaFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
-const probabilityFormat = new Intl.NumberFormat('ko-KR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const numberFormat = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-const formatSize = (size: number) => size < 1_000_000 ? `${areaFormat.format(size)} m²` : `${areaFormat.format(size / 1_000_000)} km²`
-const formatMass = (mass: number) => mass > 0 && mass < 0.001 ? '<0.1%' : probabilityFormat.format(mass)
 /** 보고 반영 전후 차이. 0이면 null */
 function difference(before: number, after: number) {
   const points = (after - before) * 100
@@ -26,7 +22,7 @@ function difference(before: number, after: number) {
   return { up: points > 0, amount }
 }
 
-export type CandidateSource = { label: string; explanation: string; probability: AreaProbability }
+export type CandidateSource = { label: string; atUtc: string; explanation: string; probability: AreaProbability }
 
 type Row = { area: CandidateArea; id: number; size: number; mass: number | null; before: number | null; after: number | null }
 
@@ -127,7 +123,7 @@ export function CandidatePanel({ grid, areas, source, unavailable, visible, sele
 }
 
 /** 지도 오른쪽에 뜨는 구역 상세 (Figma 157:8158 Detail pane) */
-export function AreaDetail({ grid, area, source, effects, effectId, onClose, onFocus, onDelete, onReport }: {
+export function AreaDetail({ grid, area, source, effects, effectId, evidence, onClose, onFocus, onDelete, onReport, onBrief }: {
   grid: GridSpec
   area: CandidateArea
   source: CandidateSource | null
@@ -137,6 +133,8 @@ export function AreaDetail({ grid, area, source, effects, effectId, onClose, onF
   onFocus: (area: CandidateArea) => void
   onDelete: (id: number) => void
   onReport: (id: string) => void
+  onBrief: () => void
+  evidence: ReactNode
 }) {
   const effect = pickEffect(effects, effectId)
   const [row] = useRows(grid, [area], source, effect)
@@ -153,10 +151,11 @@ export function AreaDetail({ grid, area, source, effects, effectId, onClose, onF
     <div className="area-detail__actions">
       <IconButton icon={Crosshair} label="지도에서 보기" size="sm" onClick={() => onFocus(area)} />
       <IconButton icon={Trash2} label={`${areaName(area)} 삭제`} size="sm" onClick={() => onDelete(area.id)} />
+      <Button size="sm" variant="ghost" onClick={onBrief}>상황 브리핑</Button>
     </div>
     <div className="area-detail__body">
       <div className="area-detail__hero">
-        <p>실종자가 이 구역에 있을 가능성</p>
+        <p>모델 추정 · 구역 확률</p>
         <strong>{row.mass === null ? '—' : formatMass(row.mass)}</strong>
         {row.before !== null && row.after !== null && change && <span>{formatMass(row.before)} → {formatMass(row.after)}</span>}
       </div>
@@ -166,13 +165,14 @@ export function AreaDetail({ grid, area, source, effects, effectId, onClose, onF
         <div><dt>면적</dt><dd>{formatSize(row.size)}</dd></div>
       </dl>
       {effect && <section className="area-detail__report">
-        <h3>반영된 보고</h3>
+        <h3>변화를 비교한 승인 보고</h3>
         <button type="button" onClick={() => onReport(effect.report.id)}>
           <strong>{effect.report.sequence}번째 승인 보고</strong>
           <small>{effect.report.rawText.trim().slice(0, 60)}{effect.report.rawText.trim().length > 60 ? '…' : ''} · 승인 {effect.report.reviewer}</small>
         </button>
       </section>}
       {source && <p className="area-detail__note">{source.explanation}</p>}
+      {evidence}
     </div>
   </aside>
 }

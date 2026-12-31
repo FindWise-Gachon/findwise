@@ -238,6 +238,7 @@ function PendingCard({ item, reviewer, abmNote, busy, picked, onReviewer, onRevi
     {missing.includes('radius_m') && <Callout tone="warning" title="수색 범위 반경을 정해야 반영됩니다">
       {editing ? '반경을 고르세요.' : '수정에서 반경을 고르세요.'}</Callout>}
     {needsAbm && !missing.length && <Callout title="ABM 결과의 시점에 반영합니다">{abmNote}</Callout>}
+    <p className="report-panel__note">승인하면 지금 보고 있는 시점의 확률에만 반영합니다.</p>
     <div className="report-panel__review">
       <TextField label="검토자" maxLength={80} value={reviewer} onChange={event => onReviewer(event.target.value)} />
       <TextField label="승인 근거" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} />

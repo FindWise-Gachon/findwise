@@ -66,7 +66,7 @@ export function DistancePanel({ input, hasPending, onCase, onRunModel, modelSett
             <Segmented label="분석 모델" value={model} onChange={value => onModelSettings({ ...modelSettings, model: value })}
               options={[{ value: 'ring', label: 'Ring' }, { value: 'abm', label: 'ABM', disabled: !liveAbm }]} />
             <p className="analysis-setup__note">{model === 'ring' ? 'Ring은 확인 위치에서의 거리로 확률 지도 한 장을 계산합니다.'
-              : 'ABM은 시간에 따라 이동 경로를 계산합니다.'}{!liveAbm ? ' ABM은 기존 범위 지역에서 실행할 수 있습니다.' : ''}</p>
+              : 'ABM은 시간에 따라 이동 경로를 계산합니다.'}{!liveAbm ? import.meta.env.DEV ? ' ABM은 기존 범위 지역에서 실행할 수 있습니다.' : ' 웹에서는 ABM을 실행하지 않고 저장된 결과(20km ABM 데모)를 불러옵니다.' : ''}</p>
           </div>
           {model === 'abm' && <>
             <div className="analysis-setup__field">
@@ -99,7 +99,7 @@ export function DistancePanel({ input, hasPending, onCase, onRunModel, modelSett
       </fieldset>
       {blocked && <Callout tone="warning" title="이 조건으로는 실행할 수 없습니다" role="status">{blocked}</Callout>}
     </form>}
-    {onRunModel && <AnalysisDataStatus status={analysisStatus} terrain={terrain} onRefresh={onRefreshData} />}
+    {onRunModel && import.meta.env.DEV && <AnalysisDataStatus status={analysisStatus} terrain={terrain} onRefresh={onRefreshData} />}
     <Disclosure label="결과 가져오기·다른 도구">{tools}</Disclosure>
   </div>
 }

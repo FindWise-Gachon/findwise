@@ -177,14 +177,18 @@ export function demoTimeline(grid: GridSpec, lkp?: [number, number], lastSeenMs 
   const frames = [1, 2, 4].map((hour, step) => {
     const radius = Math.max(1, Math.floor(Math.min(grid.rows, grid.columns) * (0.07 + 0.05 * step)))
     const row = originCell.row
-    const column = Math.min(grid.columns - 1, originCell.column + Math.floor(grid.columns * 0.06 * step))
+    // 중심은 마지막 확인 위치에 두고 시간이 지날수록 넓게 퍼지게만 한다(방향을 가정하지 않는다).
+    const column = originCell.column
     const cells: Mass[] = []
     for (let r = Math.max(0, row - radius); r <= Math.min(grid.rows - 1, row + radius); r++) {
       for (let c = Math.max(0, column - radius); c <= Math.min(grid.columns - 1, column + radius); c++) {
-        if (Math.hypot(r - row, c - column) <= radius) cells.push([r * grid.columns + c, 0])
+        // 가운데가 높고 바깥으로 갈수록 낮아지게 해 히트맵 단계(상위 25/50/75/95%)가 보이게 한다.
+        const distance = Math.hypot(r - row, c - column)
+        if (distance <= radius) cells.push([r * grid.columns + c, Math.exp(-2 * (distance / radius) ** 2)])
       }
     }
-    for (const cell of cells) cell[1] = 1 / cells.length
+    const total = cells.reduce((sum, [, weight]) => sum + weight, 0)
+    for (const cell of cells) cell[1] /= total
     return { elapsed_seconds: hour * 3600, cells }
   })
   return readTimeline({

@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Map as MapInstance, MapMouseEvent, GeoJSONSource, FilterSpecification } from 'maplibre-gl'
+import type { FeatureCollection, LineString, Point } from 'geojson'
+import { analysisGrid } from './config'
+import { validLocation } from './case'
+import { toProjected } from './grid'
+import { maxTerrainVertices, validTerrainPolygon } from './terrainSketch'
 import { labels, type Status, type TerrainFeature } from './terrain'
 import { changeTerrain, exportTerrain, undoTerrain, visibleTerrain } from './terrainDocument'
 import type { useTerrain } from './useTerrain'
@@ -28,13 +33,43 @@ export function TerrainPanel({ map, open, onOpen, onClose, mapToolBusy, drawing,
   const [reason, setReason] = useState('')
   const [customReason, setCustomReason] = useState('')
   const [message, setMessage] = useState('')
-  const [corner, setCorner] = useState<[number, number] | null>(null)
+  const [shape, setShape] = useState<'rectangle' | 'polygon'>('rectangle')
+  const [vertices, setVertices] = useState<[number, number][]>([])
+  const [sketchError, setSketchError] = useState('')
   const [pending, setPending] = useState<TerrainFeature | null>(null)
   const current = pending ?? features.find(feature => feature.properties.id === selected)
   const status = draft ?? current?.properties.status ?? 'unknown'
 
+  const stopSketch = useCallback(() => {
+    onDrawingChange(false)
+    setVertices([])
+    setSketchError('')
+  }, [onDrawingChange])
+  function startSketch(next: typeof shape) {
+    setShape(next)
+    setVertices([])
+    setSketchError('')
+    setPending(null)
+    setDraft(null)
+    onDrawingChange(true)
+  }
   function close() {
-    onDrawingChange(false); setCorner(null); setPending(null); setDraft(null); onClose()
+    stopSketch()
+    setPending(null); setDraft(null); onClose()
+  }
+  const previewArea = useCallback((ring: [number, number][]) => {
+    const id = crypto.randomUUID()
+    setPending({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] },
+      properties: { id, name: '사용자 지정 구역', kind: 'override', source: '사용자 지정', status: 'unknown', reason: '검토 대기' } })
+    setSelected(id); setDraft('blocked'); setReason(''); setCustomReason('')
+    stopSketch()
+  }, [stopSketch])
+  function finishPolygon() {
+    if (!validTerrainPolygon(vertices.map(point => toProjected(analysisGrid, point)))) {
+      setSketchError('선이 교차하거나 구역이 너무 작습니다. 꼭짓점을 되돌리고 다시 지정하세요.')
+      return
+    }
+    previewArea([...vertices, vertices[0]])
   }
   function select(id: string) {
     setSelected(id); setPending(null); setDraft(null); setReason(''); setCustomReason(''); setMessage('')
@@ -92,20 +127,52 @@ export function TerrainPanel({ map, open, onOpen, onClose, mapToolBusy, drawing,
   }, [map, features, layers, open, selected, draft, pending])
 
   useEffect(() => {
+    if (!map) return
+    const update = () => {
+      const features: FeatureCollection<Point | LineString>['features'] = []
+      if (drawing && open && shape === 'polygon') {
+        if (vertices.length > 1) features.push({ type: 'Feature', properties: {}, geometry: {
+          type: 'LineString', coordinates: vertices.length > 2 ? [...vertices, vertices[0]] : vertices,
+        } })
+        for (const vertex of vertices) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: vertex } })
+      }
+      if (!map.isStyleLoaded() && !map.getLayer('analysis-boundary')) return
+      if (!map.getSource('terrain-sketch')) {
+        if (!features.length) return
+        map.addSource('terrain-sketch', { type: 'geojson', data: { type: 'FeatureCollection', features } })
+        map.addLayer({ id: 'terrain-sketch-line', type: 'line', source: 'terrain-sketch', filter: ['==', ['geometry-type'], 'LineString'],
+          paint: { 'line-color': '#26343c', 'line-width': 3, 'line-dasharray': [2, 1] } })
+        map.addLayer({ id: 'terrain-sketch-vertices', type: 'circle', source: 'terrain-sketch', filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-color': '#fff4be', 'circle-radius': 5, 'circle-stroke-color': '#26343c', 'circle-stroke-width': 2 } })
+      } else {
+        map.getSource<GeoJSONSource>('terrain-sketch')?.setData({ type: 'FeatureCollection', features })
+      }
+    }
+    update()
+    map.on('style.load', update)
+    return () => { map.off('style.load', update) }
+  }, [map, drawing, open, shape, vertices])
+
+  useEffect(() => {
     if (!map || mapToolBusy) return
     const canvas = map.getCanvas()
     if (drawing && open) canvas.style.cursor = 'crosshair'
     const click = (event: MapMouseEvent) => {
       if (drawing && open && document) {
         const point: [number, number] = [event.lngLat.wrap().lng, event.lngLat.lat]
-        if (!corner) { setCorner(point); return }
+        if (shape === 'polygon') {
+          if (!validLocation(analysisGrid, point)) {
+            setSketchError('분석 범위 안에 꼭짓점을 찍으세요.')
+            return
+          }
+          setSketchError('')
+          setVertices(previous => previous.length < maxTerrainVertices ? [...previous, point] : previous)
+          return
+        }
+        const corner = vertices[0]
+        if (!corner) { setVertices([point]); return }
         if (Math.abs(point[0] - corner[0]) < .00001 || Math.abs(point[1] - corner[1]) < .00001) return
-        const id = crypto.randomUUID()
-        setPending({ type: 'Feature', geometry: { type: 'Polygon',
-          coordinates: [[corner, [point[0], corner[1]], point, [corner[0], point[1]], corner]] },
-          properties: { id, name: '사용자 지정 구역', kind: 'override', source: '사용자 지정', status: 'unknown', reason: '검토 대기' } })
-        setSelected(id); setDraft('blocked'); setReason(''); setCustomReason('')
-        onDrawingChange(false); setCorner(null)
+        previewArea([corner, [point[0], corner[1]], point, [corner[0], point[1]], corner])
         return
       }
       if (onInspectOverlay?.(event)) return
@@ -118,11 +185,11 @@ export function TerrainPanel({ map, open, onOpen, onClose, mapToolBusy, drawing,
     }
     map.on('click', click)
     return () => { map.off('click', click); if (drawing) canvas.style.cursor = '' }
-  }, [map, mapToolBusy, drawing, open, document, corner, features, onOpen, onDrawingChange, onInspectOverlay])
+  }, [map, mapToolBusy, drawing, open, document, shape, vertices, features, onOpen, previewArea, onInspectOverlay])
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setCorner(null); setPending(null); setDraft(null) }
+      if (event.key === 'Escape') { setVertices([]); setSketchError(''); setPending(null); setDraft(null) }
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
@@ -147,8 +214,19 @@ export function TerrainPanel({ map, open, onOpen, onClose, mapToolBusy, drawing,
 
   return <>
     {drawing && open && <div className="terrain-drawing" role="status">
-      {corner ? '구역의 반대쪽 모서리를 클릭하세요.' : '구역의 첫 모서리를 클릭하세요.'}
-      <button onClick={() => { onDrawingChange(false); setCorner(null) }}>취소</button>
+      <div>{shape === 'polygon'
+        ? sketchError || (vertices.length >= maxTerrainVertices ? '꼭짓점 한도에 도달했습니다. 완료하거나 점을 되돌리세요.'
+          : `지도에서 꼭짓점을 3개 이상 찍으세요. · ${vertices.length}개`)
+        : vertices.length ? '구역의 반대쪽 모서리를 클릭하세요.' : '구역의 첫 모서리를 클릭하세요.'}</div>
+      <div className="terrain-drawing__actions">
+        {shape === 'polygon' && <>
+          <button type="button" disabled={vertices.length < 3} onClick={finishPolygon}>다각형 완료</button>
+          <button type="button" disabled={!vertices.length} onClick={() => {
+            setVertices(previous => previous.slice(0, -1)); setSketchError('')
+          }}>마지막 점 되돌리기</button>
+        </>}
+        <button type="button" onClick={stopSketch}>취소</button>
+      </div>
     </div>}
     <aside className="terrain-panel" hidden={!open || drawing}>
       <header><h2>통행 설정</h2><button onClick={close} aria-label="통행 설정 닫기">닫기</button></header>
@@ -157,7 +235,8 @@ export function TerrainPanel({ map, open, onOpen, onClose, mapToolBusy, drawing,
       {terrain.status === 'error' && <button onClick={terrain.retry}>지형 다시 불러오기</button>}
       <p>지도에서 길이나 수역을 누른 뒤 통행 상태를 정하세요.</p>
       <div className="terrain-actions">
-        <button disabled={!document} onClick={() => { onDrawingChange(true); setCorner(null); setPending(null); setDraft(null) }}>구역 지정</button>
+        <button disabled={!document} onClick={() => startSketch('rectangle')}>구역 지정</button>
+        <button disabled={!document} onClick={() => startSketch('polygon')}>다각형 그리기</button>
         <button disabled={!document?.changes.length} onClick={() => {
           setDocument(previous => previous ? undoTerrain(previous) : previous)
           setPending(null); setDraft(null); setMessage('직전 변경을 되돌렸습니다.')
@@ -166,7 +245,7 @@ export function TerrainPanel({ map, open, onOpen, onClose, mapToolBusy, drawing,
       {current && <>
         <h3>{current.properties.name}</h3>
         <p>{Object.hasOwn(kinds, current.properties.kind) ? kinds[current.properties.kind] : '지형'} · 현재 {labels[current.properties.status]}</p>
-        <p>선택한 지형 전체에 적용합니다. 부분 변경은 구역 지정으로 표시하세요.</p>
+        <p>선택한 지형 전체에 적용합니다. 일부만 바꾸려면 사각형 또는 다각형 구역을 그리세요.</p>
         <div className="terrain-actions" role="group" aria-label="통행 상태">
           <button aria-pressed={draft === 'blocked'} onClick={() => setDraft('blocked')}>통행 막기</button>
           <button aria-pressed={draft === 'allowed'} onClick={() => setDraft('allowed')}>통행 허용</button>

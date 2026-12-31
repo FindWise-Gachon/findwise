@@ -59,7 +59,7 @@ const rasterCorners: [[number, number], [number, number], [number, number], [num
   toLngLat(analysisGrid, [east, south]), toLngLat(analysisGrid, [west, south]),
 ]
 
-function showHeatmap(map: MapInstance, run: DistanceRun | null, ring: RingResult | null, timeline: Timeline | null, step: number, colorMax?: number) {
+function showHeatmap(map: MapInstance, run: DistanceRun | null, ring: RingResult | null, timeline: Timeline | null, step: number) {
   if (!map.getLayer('analysis-grid-lines')) return
   if (map.getSource('distance-raster')) {
     map.removeLayer('distance-raster')
@@ -75,7 +75,7 @@ function showHeatmap(map: MapInstance, run: DistanceRun | null, ring: RingResult
   if (!context) return
   const image = context.createImageData(canvas.width, canvas.height)
   if (timeline) {
-    paintTimelineFrame(analysisGrid, timeline, step, colorMax, image.data)
+    paintTimelineFrame(analysisGrid, timeline, step, image.data)
   } else if (ring) {
     paintRingOverlay(ring, analysisGrid, image.data)
   } else if (run) {
@@ -95,7 +95,7 @@ function showHeatmap(map: MapInstance, run: DistanceRun | null, ring: RingResult
 
 }
 
-export function MapView({ settings, onReady, onStatus, onZoom, distanceRun, ring, timeline, timelineStep, colorMax, label, onMapPoint, casePoint, pointPending, onPointInfo }: {
+export function MapView({ settings, onReady, onStatus, onZoom, distanceRun, ring, timeline, timelineStep, label, onMapPoint, casePoint, pointPending, onPointInfo }: {
   settings: MapSettings
   onReady: (map: MapInstance | null) => void
   onStatus: (event: MapStatusEvent) => void
@@ -104,7 +104,6 @@ export function MapView({ settings, onReady, onStatus, onZoom, distanceRun, ring
   ring: RingResult | null
   timeline: Timeline | null
   timelineStep: number
-  colorMax?: number
   label?: string
   casePoint: [number, number] | null
   pointPending: boolean
@@ -180,11 +179,11 @@ export function MapView({ settings, onReady, onStatus, onZoom, distanceRun, ring
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const update = () => showHeatmap(map, settings.heatmap ? distanceRun : null, settings.heatmap ? ring : null, settings.heatmap ? timeline : null, timelineStep, colorMax)
+    const update = () => showHeatmap(map, settings.heatmap ? distanceRun : null, settings.heatmap ? ring : null, settings.heatmap ? timeline : null, timelineStep)
     map.on('style.load', update)
     update()
     return () => { map.off('style.load', update) }
-  }, [distanceRun, ring, timeline, timelineStep, colorMax, settings.heatmap])
+  }, [distanceRun, ring, timeline, timelineStep, settings.heatmap])
   const showTimelineHeatmap = settings.heatmap && Boolean(timeline)
   useEffect(() => {
     const map = mapRef.current

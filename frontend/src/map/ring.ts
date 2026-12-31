@@ -36,3 +36,15 @@ export function readRingResult(value: unknown, grid: GridSpec): RingResult {
   if (maxMass <= 0) throw fail()
   return { modelVersion: model_version, profileLabel: profile_label, inGridMass: in_grid_mass, palette, indices, maxMass }
 }
+
+/** 배포 함수(api/ring.py)는 셀 번호를 zlib으로 압축해 보낸다. 풀어서 개발 서버 응답과 같은 모양으로 바꾼다. */
+export async function inflateRingPayload(value: unknown): Promise<unknown> {
+  if (!value || typeof value !== 'object' || !('cell_indices_zlib' in value)) return value
+  const { cell_indices_zlib, ...rest } = value as Record<string, unknown>
+  if (typeof cell_indices_zlib !== 'string') throw new Error('Ring 결과의 격자 또는 확률 데이터를 확인해 주세요.')
+  const packed = Uint8Array.from(atob(cell_indices_zlib), char => char.charCodeAt(0))
+  const bytes = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
+  let text = ''
+  for (let start = 0; start < bytes.length; start += 0x8000) text += String.fromCharCode(...bytes.subarray(start, start + 0x8000))
+  return { ...rest, cell_indices: btoa(text) }
+}

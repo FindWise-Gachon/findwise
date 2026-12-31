@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readRingResult } from '../src/map/ring.ts'
+import { inflateRingPayload, readRingResult } from '../src/map/ring.ts'
 import { paintRingOverlay } from '../src/map/ringOverlay.ts'
+import { probabilityBands } from '../src/map/probabilityBands.ts'
 import type { GridSpec } from '../src/map/grid.ts'
 
 const grid: GridSpec = { id: 'sample', crs: 'EPSG:32611', projection: 'test', origin: [0, 0], cellSizeM: 6, rows: 2, columns: 2 }
@@ -24,7 +25,7 @@ test('rejects the wrong grid, truncated cells and invalid palette indices', () =
   assert.throws(() => readRingResult({ ...payload, palette: [0, 0.1, 0.5] }, grid))
 })
 
-test('softens a Ring color boundary without painting zero-mass cells', () => {
+test('paints Ring cells by cumulative probability area without painting zero-mass cells', () => {
   const row = { ...grid, rows: 1, columns: 9, cellSizeM: 85 }
   const result = readRingResult({
     ...payload, palette: [0, 0.01, 0.24],
@@ -33,8 +34,20 @@ test('softens a Ring color boundary without painting zero-mass cells', () => {
   const pixels = new Uint8ClampedArray(4 * row.columns)
   paintRingOverlay(result, row, pixels)
   const alpha = (index: number) => pixels[index * 4 + 3]
-  assert.ok(alpha(2) > alpha(3) && alpha(3) > alpha(4) && alpha(4) > alpha(5))
-  assert.ok(alpha(0) > 200 && alpha(6) < 20)
+  // 0.24 셀 4개는 합쳐서 96%라 전부 찾아야 95%를 채우므로 95% 단계, 0.01 셀은 95% 밖이다.
+  assert.equal(alpha(0), probabilityBands[3].color[3])
+  assert.equal(alpha(3), alpha(0))
+  assert.equal(alpha(4), 0)
   assert.equal(alpha(8), 0)
   assert.deepEqual(result.palette, [0, 0.01, 0.24])
+})
+
+test('compressed web response reads the same as the dev server response', async () => {
+  const raw = new Uint8Array([2, 1, 0, 1])
+  const packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+  const { cell_indices: _, ...rest } = payload
+  const web = { ...rest, cell_indices_zlib: btoa(String.fromCharCode(...packed)) }
+  assert.deepEqual(readRingResult(await inflateRingPayload(web), grid), readRingResult(payload, grid))
+  assert.equal(await inflateRingPayload(payload), payload)
+  await assert.rejects(inflateRingPayload({ ...rest, cell_indices_zlib: btoa('not zlib') }))
 })

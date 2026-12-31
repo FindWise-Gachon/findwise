@@ -77,7 +77,7 @@ export const maxRadioRadius = 3000
 
 /** 유형마다 반경의 뜻이 다르다 (다연님 요청 4) */
 export function radiusLabel(type: RadioType) {
-  return type === '수색 완료' ? '수색 범위' : type === '흔적 발견' ? '위치 오차' : '반경'
+  return type === '수색 완료' ? '수색 범위' : type === '흔적 발견' ? '표시 반경 (확률에는 영향 없음)' : '반경'
 }
 
 export function locationResolved(location: RadioLocation) {

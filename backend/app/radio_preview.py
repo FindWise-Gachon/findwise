@@ -1,6 +1,6 @@
 """무전 텍스트 해석(extract)과 지휘관 처리(review)를 한 번의 호출로 실행한다.
 
-report_preview.py와 같은 방식으로 쓴다. 격자 JSON은 인자, 요청 JSON은 표준입력, 결과 JSON은 표준출력이다.
+ring_preview.py·abm_preview.py와 같은 방식으로 쓴다. 로컬 개발 서버(`frontend/radioPreview.ts`)와 Vercel 함수(`api/radio.py`)가 이 모듈을 부른다. 격자 JSON은 인자, 요청 JSON은 표준입력, 결과 JSON은 표준출력이다.
     python -m app.radio_preview '<격자 JSON>' < request.json
 
 서버에 상태를 두지 않는다. 요청마다 필요한 값(현재 확률 셀, 반영된 event_id)을 화면이 보낸다.

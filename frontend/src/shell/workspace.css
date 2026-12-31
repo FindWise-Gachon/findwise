@@ -43,6 +43,17 @@
 }
 .workspace > .terrain-panel h2 { font: var(--fw-text-title); letter-spacing: var(--fw-text-title-tracking); }
 .workspace .terrain-drawing { left: calc(64px + 16px); top: calc(56px + 16px); }
+[data-terrain-drawing] .case-marker { pointer-events: none !important; }
+.terrain-drawing__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.workspace .terrain-drawing__actions button {
+  margin: 0;
+  padding: 6px 9px;
+  color: var(--fw-fg-default);
+  background: var(--fw-bg-subtle);
+  border: 1px solid var(--fw-border-default);
+  border-radius: var(--fw-radius-md);
+}
+.workspace .terrain-drawing__actions button:disabled { opacity: .45; cursor: default; }
 
 /* 예전 패널 본문의 여백·제목 규칙 (.detail-panel 아래에 있던 것) */
 .detail-panel-body { display: flex; flex-direction: column; }

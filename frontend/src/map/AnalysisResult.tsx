@@ -19,8 +19,13 @@ function modelName(timeline: Timeline | null, ring: RingResult | null) {
 
 function access(timeline: Timeline) {
   const preview = timeline.abmPreview
-  if (!preview?.accessMode) return '쓰지 않음'
-  return `적용 · 미확인 셀 ${preview.accessMode === 'known-only' ? '제외' : '허용'}${timeline.terrainRevision ? ` · ${timeline.terrainRevision.slice(0, 8)}` : ''}`
+  const revision = timeline.terrainRevision?.slice(0, 8)
+  if (preview?.accessMode) {
+    return `적용됨 · 미확인 셀 ${preview.accessMode === 'known-only' ? '제외' : '허용'}${revision ? ` · 지형판 ${revision}` : ''}`
+  }
+  if (preview?.behavior === 'rt') return '미적용 · 등산로·도로 자료는 사용'
+  if (preview) return '미적용'
+  return '불러온 결과 · 적용 여부 미확인'
 }
 
 /** ② 분석 › 결과 (Figma 157:6906, 157:7147, 157:7388). 아래 버튼(구역 그리기·다시 계산)은 PanelShell이 그린다. */
@@ -68,7 +73,7 @@ export function AnalysisResult({ hasResult, timeline, ring, distance, elapsed, f
       {timeline?.simulation && <div><dt>계산한 경로</dt><dd>{timeline.simulation.samples.toLocaleString('ko-KR')}개 에이전트</dd></div>}
       {ring && <div><dt>등산객 유형</dt><dd>{ring.profileLabel}</dd></div>}
       {ring && <div><dt>분석 범위 안 확률</dt><dd>{(ring.inGridMass * 100).toFixed(1)}%</dd></div>}
-      {(ring || distance) && <div><dt>통행 조건</dt><dd>쓰지 않음</dd></div>}
+      {(ring || distance) && <div><dt>통행 조건</dt><dd>미적용</dd></div>}
       {timeline && abm && <div><dt>통행 조건</dt><dd>{access(timeline)}</dd></div>}
     </dl>
     {areasHidden && <Callout title="수색 구역 확률을 숨겼습니다">조건이 바뀌어 이전 확률은 맞지 않습니다. 다시 계산하면 다시 보입니다.</Callout>}
