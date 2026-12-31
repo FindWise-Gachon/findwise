@@ -164,13 +164,27 @@ def split_reports(text: str) -> list[str]:
     return reports
 
 def is_deliberate_skip(sentence: str) -> bool:
-    """규칙이 '이벤트가 아니다'라고 일부러 건너뛰는 문장인가 (수색 미완료, 이미 해소된 위험, 위험 부정).
+    """규칙이 의도적으로 이벤트 생성을 건너뛰는 문장인지 판단한다."""
 
-    이런 문장은 규칙이 못 읽은 것이 아니라 읽고 버린 것이라, 보조 해석(fallback)에도 넘기지 않는다.
-    """
-    return bool(_INCOMPLETE.search(sentence) or _RESOLVED.search(sentence) or _HAZARD_NEGATED.search(sentence)
-                or _RETRACTION.search(sentence) or (_NOT_BUT.search(sentence) and not _ADDITIVE.search(sentence)))
+    active_sentence = effective_sentence(sentence)
 
+    # "A가 아니라 B"에서 B가 이벤트로 분류되지 않으면
+    # 부정·정정 문장으로 보고 AI fallback에도 넘기지 않는다.
+    # 반대로 B가 실제 이벤트라면 정상적으로 추출할 수 있도록 한다.
+    if (
+        _NOT_BUT.search(sentence)
+        and not _ADDITIVE.search(sentence)
+        and classify(active_sentence) is None
+    ):
+        return True
+
+    return bool(
+        _INCOMPLETE.search(active_sentence)
+        or _RESOLVED.search(active_sentence)
+        or _HAZARD_NEGATED.search(active_sentence)
+        or _RETRACTION.search(sentence)
+        or not active_sentence.strip()
+    )
 
 def find_location(sentence: str) -> Location:
     """문장에서 위치 표현을 찾는다. 좌표는 정하지 않는다(x, y 없음)."""
@@ -289,6 +303,17 @@ def extract_report(text: str, report_id: str, reporter: str = "",
         location, location_warnings = locate_sentence(
             active_sentence, gazetteer, reference_xy, grid
         )
+
+        # 정정된 문장 자체에 위치 정보가 있는지 기록한다.
+        # 이후 원문에서 위치를 복구하더라도 이 정보는 유지한다.
+        location_in_active_sentence = bool(location.value)
+
+        # 부정 표현 앞에 위치가 있었으면 원문에서 위치를 복구한다.
+        # 단, 뒤의 긍정 문장에 위치가 있으면 해당 위치를 우선한다.
+        if not location.value and active_sentence != sentence:
+            location, location_warnings = locate_sentence(
+                sentence, gazetteer, reference_xy, grid
+            )
         # 위치 없이 바로 이어진 진입 불가·위험 문장("길이 끊겼습니다")은 앞 이벤트의 설명이다. 이벤트를 늘리지 않는다
         if (kind in (EventType.BLOCKED, EventType.HAZARD) and rule != "llm" and not location.value and events
                 and events[-1].type == kind and last_event_sentence == index - 1):
@@ -308,10 +333,15 @@ def extract_report(text: str, report_id: str, reporter: str = "",
         if rule == "llm":
             note = f"[AI 해석] {active_sentence}"
         elif kind == EventType.SEARCHED:
-            note = "흔적 없음" if (rule == "not_found" or carry_not_found) else ""  # 뒤 문장의 '아무것도 없다'가 붙을 수 있게 비워 둔다
+            note = "흔적 없음" if (rule == "not_found" or carry_not_found) else ""
             carry_not_found = False
         else:
-            note = active_sentence
+            # 정정된 문장에 위치가 있으면 정정된 내용만 저장한다.
+            # 위치가 원문에만 있으면 위치 맥락을 보존하기 위해 원문을 저장한다.
+            if active_sentence != sentence and not location_in_active_sentence:
+                note = sentence
+            else:
+                note = active_sentence
         if not location.value:
             warnings.append(f"위치 표현을 찾지 못했습니다: '{sentence}' (지도에서 위치를 지정해야 반영됩니다)")
         events.append(FieldEvent(
