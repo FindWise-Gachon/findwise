@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { toLngLat, type GridSpec } from '../src/map/grid.ts'
-import { abmFrameMetrics, abmTimelineBounds, demoTimeline, readTimeline } from '../src/map/timeline.ts'
+import { abmFrameMetrics, abmTimelineBounds, demoTimeline, frameAtOrAfter, readTimeline } from '../src/map/timeline.ts'
 import { paintTimelineFrame } from '../src/map/timelineOverlay.ts'
 
 const grid: GridSpec = {
@@ -19,6 +19,46 @@ test('preserves model timestamps and values with a common scale across all frame
   assert.equal(timeline.maxMass, .6)
   assert.deepEqual(timeline.frames, sample.frames)
   assert.deepEqual(demoTimeline(grid).frames.map(frame => frame.elapsed_seconds), [3600, 7200, 14400])
+})
+
+test('maps report occurrence time to the first frame at or after it', () => {
+  const timeline = readTimeline(sample, grid)
+
+  // 첫 프레임과 정확히 일치
+  assert.equal(
+    frameAtOrAfter(timeline, '2026-01-01T01:00:00.000Z')?.frame.elapsed_seconds,
+    3600
+  )
+
+  // 두 프레임 사이: 이후 첫 프레임 선택
+  assert.equal(
+    frameAtOrAfter(timeline, '2026-01-01T02:00:00.000Z')?.frame.elapsed_seconds,
+    14400
+  )
+
+  // 마지막 프레임과 정확히 일치
+  assert.equal(
+    frameAtOrAfter(timeline, '2026-01-01T04:00:00.000Z')?.frame.elapsed_seconds,
+    14400
+  )
+
+  // 첫 프레임 이전
+  assert.equal(
+    frameAtOrAfter(timeline, '2026-01-01T00:30:00.000Z'),
+    null
+  )
+
+  // 마지막 프레임 이후
+  assert.equal(
+    frameAtOrAfter(timeline, '2026-01-01T05:00:00.000Z'),
+    null
+  )
+
+  // 잘못된 시각
+  assert.equal(
+    frameAtOrAfter(timeline, 'invalid-time'),
+    null
+  )
 })
 
 test('rejects a different grid, ambiguous time and invalid snapshots', () => {

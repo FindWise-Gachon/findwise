@@ -24,7 +24,7 @@ import { MapView } from './map/MapView'
 import { analysisGrid, defaults, readSettings, region } from './map/config'
 import { regionCaseStorageKey, regions } from './map/regions'
 import { boundary, gridManifest, gridMinZoom, projectedRectangle, projectedToCell, toLngLat, toProjected, type Cell } from './map/grid'
-import { abmFrameMetrics, abmTimelineBounds, isAbmTimeline, demoTimeline, formatElapsed, readTimeline, type Timeline } from './map/timeline'
+import { abmFrameMetrics, abmTimelineBounds, isAbmTimeline, demoTimeline, formatElapsed, frameAtOrAfter, readTimeline, type Timeline } from './map/timeline'
 import { ProbabilityLegend } from './map/ProbabilityLegend'
 import { inflateRingPayload, readRingResult, type RingResult } from './map/ring'
 import { ReportArea, ReportPanel, reportFormId, type RadioDraft, type ReportView, type ReviewInput } from './map/ReportPanel'
@@ -843,15 +843,44 @@ function App() {
     const serverDecision = decision === '수정' && edits && !Object.keys(edits).length ? '승인' : decision
     if (serverDecision === '승인' && item.event.status !== '승인 대기') { setRadioError('위치나 유형을 고친 뒤 수정해서 승인해 주세요.'); return }
     const needsCells = decision !== '거절' && changesProbability(target.type)
-    if (needsCells && (radioAbmNote || !frame)) { setRadioError(radioAbmNote || 'ABM 결과의 시점을 골라 주세요.'); return }
-    const latest = needsCells && frame ? latestSearchRecord(reportsForStep, reportRunKey, frame.elapsed_seconds) : undefined
-    const cells = needsCells && frame ? latest?.cells ?? frame.cells : null
+
+    // 보고 발생 시각에 대응하는 프레임을 찾는다.
+    // 현재 화면에서 선택한 frame은 반영 대상 결정에 사용하지 않는다.
+    const targetFrame = needsCells && timeline
+      ? frameAtOrAfter(timeline, time.toISOString())
+      : null
+
+    if (needsCells && radioAbmNote) {
+      setRadioError(radioAbmNote)
+      return
+    }
+
+    if (needsCells && !targetFrame) {
+      setRadioError('보고 발생 시각이 ABM 분석 시간 범위 밖에 있어 확률에 자동 반영할 수 없습니다. 보고 시각을 확인하거나 분석을 다시 실행해 주세요.')
+      return
+    }
+
+    // 같은 실행·같은 대상 프레임에 이미 반영된 보고만 이어서 적용한다.
+    const targetReports = needsCells && targetFrame
+      ? searchRecords.records.filter((report): report is SearchedRecord =>
+          report.kind === 'searched' &&
+          report.runKey === reportRunKey &&
+          report.stepSeconds === targetFrame.frame.elapsed_seconds)
+      : []
+
+    const latest = needsCells && targetFrame
+      ? latestSearchRecord(targetReports, reportRunKey, targetFrame.frame.elapsed_seconds)
+      : undefined
+
+    const cells = needsCells && targetFrame
+      ? latest?.cells ?? targetFrame.frame.cells
+      : null
     reportRequest.current = true
     setReportPending(true); setRadioError(''); setReportMessage('')
     try {
       const payload = await radioApi({ action: 'review', event: item.event, decision: serverDecision, reviewer, reason, at,
         ...(serverDecision === '수정' ? { edits } : {}),
-        ...(cells ? { cells, applied_ids: reportsForStep.map(report => report.eventId ?? report.id) } : {}) })
+        ...(cells ? { cells, applied_ids: targetReports.map(report => report.eventId ?? report.id) } : {}) })
       const event = readRadioEvent(payload.event)
       if (!event) throw new Error('보고 처리 결과를 확인해 주세요.')
       const applied = payload.applied === true
@@ -870,12 +899,27 @@ function App() {
           radius: radius ?? (event.type === '흔적 발견' ? 50 : 100), eventId, eventType: event.type,
           ...(item.sourceMarkerId ? { sourceMarkerId: item.sourceMarkerId } : {}) }
         let record: NewSearchRecord
-        if (needsCells && cells && frame) {
-          const adjusted = reportCells(payload.cells, analysisGrid.rows * analysisGrid.columns)
-          if (!adjusted || adjusted.length !== cells.length || adjusted.some((cell, index) => cell[0] !== cells[index][0])) throw new Error('보고 반영 결과를 확인해 주세요.')
-          const changed = payload.changed === true
-          record = { ...base, kind: 'searched', runKey: reportRunKey, stepSeconds: frame.elapsed_seconds, changed, cells: adjusted }
-          effect = changed ? areaChange(cells, adjusted) ?? `확인 후 ${elapsed} 확률에 반영` : `확률 변화 없음 (확인 후 ${elapsed})`
+              if (needsCells && cells && targetFrame) {
+                const adjusted = reportCells(payload.cells, analysisGrid.rows * analysisGrid.columns)
+              if (!adjusted || adjusted.length !== cells.length || adjusted.some((cell, index) => cell[0] !== cells[index][0])) {
+                throw new Error('보고 반영 결과를 확인해 주세요.')
+              }
+
+              const changed = payload.changed === true
+              const targetElapsed = formatElapsed(targetFrame.frame.elapsed_seconds)
+
+              record = {
+                ...base,
+                kind: 'searched',
+                runKey: reportRunKey,
+                stepSeconds: targetFrame.frame.elapsed_seconds,
+                changed,
+                cells: adjusted
+              }
+
+              effect = changed
+                ? areaChange(cells, adjusted) ?? `확인 후 ${targetElapsed} 확률에 반영`
+                : `확률 변화 없음 (확인 후 ${targetElapsed})`
         } else {
           record = { ...base, kind: 'blocked' }
         }

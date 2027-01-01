@@ -29,6 +29,36 @@ export function formatElapsed(seconds: number) {
   return [hours && `${hours}시간`, minutes && `${minutes}분`, seconds % 60 && `${seconds % 60}초`].filter(Boolean).join(' ') || '0분'
 }
 
+/**
+ * 보고 발생 시각 이후의 첫 번째 ABM 프레임을 찾는다.
+ * 프레임 사이의 보고를 이전 프레임에 소급 반영하지 않는다.
+ *
+ * 반환값:
+ * - frame: 반영 대상 프레임
+ * - index: 해당 프레임의 인덱스
+ * - null: 보고 시각에 대응하는 프레임이 없음
+ */
+export function frameAtOrAfter(timeline: Timeline, atUtc: string) {
+  const timestamp = Date.parse(atUtc)
+  const first = timeline.frames[0]
+  const last = timeline.frames[timeline.frames.length - 1]
+
+  if (!Number.isFinite(timestamp) || !first || !last) return null
+
+  const firstTimestamp = timeline.lastSeenMs + first.elapsed_seconds * 1000
+  const lastTimestamp = timeline.lastSeenMs + last.elapsed_seconds * 1000
+
+  if (timestamp < firstTimestamp || timestamp > lastTimestamp) return null
+
+  const index = timeline.frames.findIndex(frame =>
+    timeline.lastSeenMs + frame.elapsed_seconds * 1000 >= timestamp
+  )
+
+  if (index < 0) return null
+
+  return { frame: timeline.frames[index], index }
+}
+
 export function abmFrameMetrics(grid: GridSpec, timeline: Timeline, step: number) {
   const { cells } = timeline.frames[step]
   const [x, y] = toProjected(grid, timeline.start)
