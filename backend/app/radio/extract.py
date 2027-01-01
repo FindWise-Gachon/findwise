@@ -40,8 +40,12 @@ _LOC_ZONE = re.compile(rf"{_B}(?:제\s*)?\d+\s*(?:구역|구간|지구)")  # "3�
 _LOC_RELATIVE = re.compile(r"여기|현재\s*위치|제\s*위치|우리\s*위치")
 
 # ---- 유형 규칙 (위에서부터 먼저 맞는 것) ----------------------------------
-_INCOMPLETE = re.compile(r"못\s*갔.*(봤|수색)|미완료|완료\s*아님|안\s*끝|끝(?:나|내)지\s*(?:않|못)|완료되지\s*않|마치지\s*(?:못|않)"
-                         r"|못\s*(?:끝|마쳤|마쳐|마치|마무리|완료|종료)|(?:완료|종료|마무리)\S{0,4}\s*못")
+_INCOMPLETE = re.compile(
+    r"못\s*갔.*(봤|수색)|미완료|완료\s*아님"
+    r"|(?:수색\s*)?(?:완료|종료|마무리)\s*(?:가\s*)?(?:아닙니다|아니에요|아니고|아님)"
+    r"|안\s*끝|끝(?:나|내)지\s*(?:않|못)|완료되지\s*않|마치지\s*(?:못|않)"
+    r"|못\s*(?:끝|마쳤|마쳐|마치|마무리|완료|종료)|(?:완료|종료|마무리)\S{0,4}\s*못"
+)
 # 이미 해소된 위험·통제는 새 이벤트가 아니다 (기록만)
 _RESOLVED = re.compile(r"(?:위험|낙석|붕괴|통제|통행|진입)\S{0,4}\s*(?:\S{1,5}\s*)?"
                        r"(?:해제|해소|사라|없어졌|풀렸|치웠|치워|치운|제거|복구)")
@@ -143,6 +147,15 @@ def classify(sentence: str) -> Optional[tuple[EventType, str]]:
 def split_reports(text: str) -> list[str]:
     reports = []
 
+    # 사건을 서술하는 연결어미 뒤에서만 분리를 시도한다.
+    # "위험은 없고" 같은 부정 표현은 여기서 나누지 않는다.
+    connected = re.compile(
+        r"(?P<first>"
+        r"수색\s*(?:을\s*)?(?:완료|종료|마무리)했고"
+        r"|발견했고|습득했고"
+        r")\s+"
+    )
+
     for sentence in _SENTENCE_SPLIT.split(_clean_speech(text)):
         sentence = sentence.strip()
         if not sentence:
@@ -153,13 +166,56 @@ def split_reports(text: str) -> list[str]:
             reports.append(sentence)
             continue
 
+                # "위험이 있고 진입 불가"처럼 위험과 통제가 함께 보고되면 각각 분리한다.
+        hazard_blocked = re.search(r"\s*있고\s*", sentence)
+
+        if hazard_blocked:
+            left = sentence[:hazard_blocked.start()].strip()
+            right = sentence[hazard_blocked.end():].strip()
+
+            left_result = classify(left)
+
+            if (
+                left_result is not None
+                and left_result[0] == EventType.HAZARD
+                and _BLOCKED.search(right)
+            ):
+                location = find_location(left)
+
+                if location.value:
+                    # 뒤쪽 보고에 위치가 생략된 경우 앞쪽 위치를 이어 준다.
+                    if not find_location(right).value:
+                        right = f"{location.value}에서 {right}"
+
+                    reports.extend([left, right])
+                    continue
+
         parts = [part.strip() for part in sentence.split(",") if part.strip()]
 
-        # 각 부분이 독립적으로 분류될 때만 분리한다.
-        if len(parts) > 1 and all(classify(part) is not None for part in parts):
-            reports.extend(parts)
-        else:
-            reports.append(sentence)
+        # 쉼표로 나눈 각 부분이 독립적으로 분류될 때만 분리한다.
+        if len(parts) <= 1 or not all(classify(part) is not None for part in parts):
+            parts = [sentence]
+
+        for part in parts:
+            start = 0
+
+            for match in connected.finditer(part):
+                left = part[start:match.end()].strip()
+                right = part[match.end():].strip()
+
+                # 양쪽 모두 위치와 이벤트 유형이 있어야 분리한다.
+                if (
+                    classify(left) is not None
+                    and classify(right) is not None
+                    and find_location(left).value
+                    and find_location(right).value
+                ):
+                    reports.append(left)
+                    start = match.end()
+
+            remainder = part[start:].strip()
+            if remainder:
+                reports.append(remainder)
 
     return reports
 
